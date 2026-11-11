@@ -7,6 +7,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cosmos.Seguridad", "src\Cosmos.Seguridad\Cosmos.Seguridad.csproj", "{E412AC6C-96A0-488C-8F4D-9460C47D8CE3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cosmos.Catalogo", "src\Cosmos.Catalogo\Cosmos.Catalogo.csproj", "{A596449F-C252-435B-864A-5227A747DFBC}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -29,11 +31,24 @@ Global
 		{E412AC6C-96A0-488C-8F4D-9460C47D8CE3}.Release|x64.Build.0 = Release|Any CPU
 		{E412AC6C-96A0-488C-8F4D-9460C47D8CE3}.Release|x86.ActiveCfg = Release|Any CPU
 		{E412AC6C-96A0-488C-8F4D-9460C47D8CE3}.Release|x86.Build.0 = Release|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Debug|x64.Build.0 = Debug|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Debug|x86.Build.0 = Debug|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Release|x64.ActiveCfg = Release|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Release|x64.Build.0 = Release|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Release|x86.ActiveCfg = Release|Any CPU
+		{A596449F-C252-435B-864A-5227A747DFBC}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{E412AC6C-96A0-488C-8F4D-9460C47D8CE3} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{A596449F-C252-435B-864A-5227A747DFBC} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

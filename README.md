@@ -4,27 +4,38 @@
 Cosmos.sln
 db/
   db_cosmos_seguridad.sql      ← esquema + roles/permisos iniciales
+  db_cosmos_catalogo.sql       ← esquema + datos de prueba (rutas, horarios, tarifas, buses)
 src/
-  Cosmos.Seguridad/            ← :5001  (MySQL, JWT, BCrypt)
+  Cosmos.Seguridad/            ← :5001  (MySQL, emite JWT, BCrypt)
+  Cosmos.Catalogo/             ← :5002  (MySQL, valida el JWT de Seguridad)
     Controllers/  Services/(Interfaces)  Repositories/(Interfaces)
     Models/  DTOs/  Data/  Middleware/  Exceptions/
 ```
 
-## Levantar Seguridad
+## Levantar los servicios
 
 1. Encender MySQL en XAMPP (localhost:3306, root sin contraseña).
-2. Crear la base (**borra y recrea** `db_cosmos_seguridad`):
+2. Crear las bases (cada script **borra y recrea** su base):
    ```
    C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_seguridad.sql
+   C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_catalogo.sql
    ```
-3. Ejecutar:
+3. Ejecutar cada uno en su terminal:
    ```
    dotnet run --project src/Cosmos.Seguridad
+   dotnet run --project src/Cosmos.Catalogo
    ```
-   Swagger: http://localhost:5001/swagger · Salud: http://localhost:5001/health
+   Swagger: http://localhost:5001/swagger y http://localhost:5002/swagger
+   · Salud: `/health` en cada puerto.
 
-Al arrancar, si la tabla `usuario` está vacía se crea el admin
+Al arrancar Seguridad, si la tabla `usuario` está vacía se crea el admin
 (`admin` / `Admin123*`, configurable en `appsettings.json` → `SeedAdmin`).
+Para usar Catálogo, obtenga un token con `POST :5001/api/auth/login` y envíelo
+como `Authorization: Bearer <token>`.
+
+---
+
+# Cosmos.Seguridad (:5001)
 
 ## Endpoints
 
@@ -77,5 +88,62 @@ por usuario, una fila por cada (rol, permiso) con su estado `concedido`. Por eso
 ## JWT
 
 HS256, claims: `sub` (id_usuario), `email`, `username`, `nombre`, `role` (uno por rol)
-y `permiso` (uno por código). `Jwt:Key`, `Issuer` y `Audience` deberán ser los mismos
-en el API Gateway (Ocelot) para validar los tokens. **Cambie `Jwt:Key` antes de desplegar.**
+y `permiso` (uno por código). `Jwt:Key`, `Issuer` y `Audience` deben ser idénticos en
+cada microservicio que valide tokens (hoy Catálogo; luego el API Gateway).
+**Cambie `Jwt:Key` antes de desplegar, en todos los `appsettings.json` a la vez.**
+
+---
+
+# Cosmos.Catalogo (:5002)
+
+Todas las rutas exigen un JWT válido. Las consultas (GET) quedan abiertas a cualquier
+usuario autenticado; las escrituras (POST/PUT/DELETE) exigen `CATALOGO_GESTIONAR`.
+
+| Recurso | Rutas | Filtros GET |
+|---|---|---|
+| Departamentos | /api/departamentos, /{id} | |
+| Ciudades | /api/ciudades, /{id} | `idDepartamento` |
+| Rutas | /api/rutas, /{id} | `idOrigen`, `idDestino` |
+| Horarios | /api/horarios, /{id} | `idRuta` |
+| Tipos de servicio | /api/tipos-servicio, /{id} | |
+| Tarifas | /api/tarifas, /{id} | `idRuta`, `idTipoServicio` |
+| Buses | /api/buses, /{id} | `idTipoServicio` |
+| Plano de un bus | PUT /api/buses/{id}/plano (crea o reemplaza) | |
+
+## Endpoints para Ventas
+
+| Método | Ruta | Devuelve |
+|---|---|---|
+| GET | /api/tarifas/vigente?idRuta=&idTipoServicio=&fecha= | La tarifa cuyo período contiene `fecha` (yyyy-MM-dd, por defecto hoy). 404 si no hay o la ruta está inactiva. |
+| GET | /api/buses/{id}/plano | Bus, su tipo de servicio, pisos y todos los asientos (número, piso, fila, columna, VENTANA/PASILLO). |
+
+Precio de un asiento = tarifa vigente de (ruta, **tipo de servicio del bus**).
+El asiento no tiene tipo ni precio propio, porque cada bus tiene un solo tipo.
+
+## Reglas
+
+- Una ruta no puede tener la misma ciudad de origen y destino (400; además, CHECK en la base).
+- Un tramo origen→destino es único; ida y vuelta son dos rutas.
+- No se puede eliminar (409): un departamento con ciudades, una ciudad usada por rutas,
+  una ruta con horarios o tarifas (desactívela con `activo: false`), ni un tipo de servicio
+  usado por buses o tarifas.
+- Los períodos de tarifa de una misma ruta y tipo no pueden solaparse. Para cambiar un
+  precio, cierre la vigencia de la tarifa actual (`vigenteHasta`) y cree la nueva.
+- Horario: `dias` usa LUN, MAR, MIE, JUE, VIE, SAB, DOM. Si la llegada es menor que la
+  salida, se entiende que el bus llega al día siguiente (`llegaDiaSiguiente`).
+- Plano: los asientos que conservan número y posición mantienen su `idAsiento`. Un
+  asiento que cambia de posición se reemplaza. Ventas debería guardar (idBus, número de
+  asiento) y no depender solo del `idAsiento`.
+- **Bus:** dentro del catálogo ninguna tabla referencia al bus (su plano es parte de
+  él y se borra en cascada). Su uso real, en salidas y boletos, estará en otro servicio,
+  así que la regla "no eliminar un bus en uso" queda pendiente de esa integración.
+
+## Datos de prueba
+
+Ciudades reales de la red (Santa Cruz de la Sierra, Cochabamba, La Paz, Potosí,
+Trinidad, Yacuiba): 16 rutas (8 tramos de ida y vuelta), 27 horarios, tarifas NORMAL,
+SEMICAMA y CAMA vigentes desde 2026-07-01 (más un histórico Santa Cruz↔Cochabamba de
+2026-01-01 a 2026-06-30), y 3 buses: 101 CAMA doble piso 2+1 (42 asientos), 205 SEMICAMA
+2+2 (44) y 310 NORMAL 2+2 (48).
+**Distancias, tiempos, horarios y precios son aproximados**, no datos oficiales de
+Flota Cosmos: reemplácelos antes de la presentación.
