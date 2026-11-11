@@ -168,7 +168,10 @@ CREATE TABLE boleto (
     precio            DECIMAL(10,2)  NOT NULL,       -- copiado de la tarifa: no cambia si cambia la tarifa
     id_tarifa         INT            NOT NULL,       -- Catálogo, sin FK
     estado            VARCHAR(10)    NOT NULL DEFAULT 'VIGENTE',
-    -- Barrera 2: solo los boletos vigentes participan del índice único
+    fecha_anulacion   DATETIME       NULL,
+    id_usuario_anulo  INT            NULL,           -- Seguridad, sin FK
+    -- Barrera 2: solo los boletos vigentes participan del índice único.
+    -- Un asiento anulado puede volver a venderse: el boleto ANULADO queda con NULL.
     numero_vigente    SMALLINT AS (IF(estado = 'VIGENTE', numero_asiento, NULL)) STORED,
     CONSTRAINT uq_boleto_codigo UNIQUE (codigo),
     CONSTRAINT uq_boleto_asiento_vigente UNIQUE (id_viaje, numero_vigente),

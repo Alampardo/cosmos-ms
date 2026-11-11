@@ -36,6 +36,12 @@ public class CrearReservaDto
     [Required, MinLength(1), MaxLength(10)] public List<AsientoSolicitadoDto> Asientos { get; set; } = new();
 }
 
+public class AnularDto
+{
+    /// <summary>Boletos a anular. Vacío o ausente = todos los boletos vigentes de la venta.</summary>
+    public List<int>? IdBoletos { get; set; }
+}
+
 public record PersonaResumenDto(string Documento, string Nombres, string Apellidos);
 
 public record ReservaAsientoDto(short NumeroAsiento, PersonaResumenDto Pasajero, decimal Precio);

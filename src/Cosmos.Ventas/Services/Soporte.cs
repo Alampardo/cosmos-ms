@@ -17,11 +17,13 @@ public record UsuarioActual(int Id, string Username, IReadOnlySet<string> Roles,
         user.FindAll("permiso").Select(c => c.Value).ToHashSet());
 }
 
+/// <summary>Permisos que emite Cosmos.Seguridad para este servicio.</summary>
 public static class Permisos
 {
-    public const string VentasCrear = "VENTAS_CREAR";
+    public const string ViajesProgramar = "VIAJES_PROGRAMAR";
+    public const string VentasCrear = "VENTAS_CREAR";     // vender boletos
     public const string VentasVer = "VENTAS_VER";
-    public const string CatalogoGestionar = "CATALOGO_GESTIONAR";
+    public const string VentasAnular = "VENTAS_ANULAR";
 }
 
 public class ReservasOptions

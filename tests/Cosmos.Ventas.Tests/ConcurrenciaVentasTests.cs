@@ -127,8 +127,8 @@ public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida
             Assert.Equal(240m, venta.GetProperty("total").GetDecimal());
             Assert.All(venta.GetProperty("boletos").EnumerateArray(), b => Assert.Equal(120m, b.GetProperty("precio").GetDecimal()));
             Assert.Equal("CLI-E-1", venta.GetProperty("cliente").GetProperty("documento").GetString()); // cliente ≠ pasajeros
-            Assert.Equal(["E-1", "E-2"], venta.GetProperty("boletos").EnumerateArray()
-                .Select(b => b.GetProperty("pasajero").GetProperty("documento").GetString()).ToArray());
+            Assert.Equal("E-1,E-2", string.Join(",", venta.GetProperty("boletos").EnumerateArray()
+                .Select(b => b.GetProperty("pasajero").GetProperty("documento").GetString())));
 
             var plano = await app.Vendedor(500).GetFromJsonAsync<JsonElement>($"/api/viajes/{idViaje}/asientos", Json);
             Assert.Equal(2, plano.GetProperty("vendidos").GetInt32());
@@ -168,15 +168,75 @@ public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida
     }
 
     // =====================================================================
+    //  Anulación, permisos y buses dados de baja
+    // =====================================================================
+
+    [Fact]
+    public async Task Anular_libera_el_asiento_y_permite_venderlo_otra_vez()
+    {
+        var idViaje = await ProgramarViaje();
+        var r1 = await CrearReserva(app.Vendedor(800), Reserva(idViaje, (2, "H-1")));
+        var venta = await (await app.Vendedor(800).PostAsync(
+            $"/api/reservas/{r1.GetProperty("idReserva").GetInt32()}/confirmar", null)).Content.ReadFromJsonAsync<JsonElement>(Json);
+        var idVenta = venta.GetProperty("idVenta").GetInt32();
+
+        // VENDEDOR no tiene VENTAS_ANULAR
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Vendedor(800).PostAsync($"/api/ventas/{idVenta}/anular", null)).StatusCode);
+
+        var anulada = await app.Admin().PostAsync($"/api/ventas/{idVenta}/anular", null); // sin body = todos
+        Assert.Equal(HttpStatusCode.OK, anulada.StatusCode);
+        var dto = await anulada.Content.ReadFromJsonAsync<JsonElement>(Json);
+        Assert.Equal("ANULADA", dto.GetProperty("estado").GetString());
+        Assert.Equal("ANULADO", dto.GetProperty("boletos")[0].GetProperty("estado").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Admin().PostAsync($"/api/ventas/{idVenta}/anular", null)).StatusCode);
+
+        // El asiento vuelve a LIBRE y se vende de nuevo: el índice único admite el boleto ANULADO + uno VIGENTE.
+        var r2 = await CrearReserva(app.Vendedor(801), Reserva(idViaje, (2, "H-2")));
+        var conf = await app.Vendedor(801).PostAsync($"/api/reservas/{r2.GetProperty("idReserva").GetInt32()}/confirmar", null);
+        Assert.Equal(HttpStatusCode.OK, conf.StatusCode);
+        Assert.Equal("ANULADO,VIGENTE", await Escalar(
+            $"SELECT GROUP_CONCAT(estado ORDER BY id_boleto) FROM boleto WHERE id_viaje = {idViaje} AND numero_asiento = 2"));
+    }
+
+    [Fact]
+    public async Task Programar_viajes_exige_VIAJES_PROGRAMAR_y_no_CATALOGO_GESTIONAR()
+    {
+        var soloCatalogo = app.Cliente(900, "catalogo", ["ADMIN"], ["CATALOGO_GESTIONAR"]);
+        var r = await soloCatalogo.PostAsJsonAsync("/api/viajes",
+            new { idHorario = 1, idBus = Interlocked.Increment(ref _bus), fechaSalida = app.NuevaFecha() });
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task Un_bus_dado_de_baja_no_se_ofrece_para_viajes_nuevos_pero_sus_viajes_siguen()
+    {
+        var idBus = Interlocked.Increment(ref _bus);
+        var idViaje = await ProgramarViaje(idBus);
+
+        app.Catalogo.BusesInactivos.Add(idBus); // Catálogo marca el bus inactivo
+        try
+        {
+            var nuevo = await app.Admin().PostAsJsonAsync("/api/viajes", new { idHorario = 1, idBus, fechaSalida = app.NuevaFecha() });
+            Assert.Equal(HttpStatusCode.BadRequest, nuevo.StatusCode);
+
+            // El viaje ya programado usa su copia del plano: se puede seguir vendiendo.
+            var plano = await app.Vendedor(950).GetFromJsonAsync<JsonElement>($"/api/viajes/{idViaje}/asientos", Json);
+            Assert.Equal(8, plano.GetProperty("libres").GetInt32());
+            await CrearReserva(app.Vendedor(950), Reserva(idViaje, (1, "I-1")));
+        }
+        finally { app.Catalogo.BusesInactivos.Remove(idBus); }
+    }
+
+    // =====================================================================
     //  Ayudas
     // =====================================================================
 
     private static int _bus;
 
-    private async Task<int> ProgramarViaje()
+    private async Task<int> ProgramarViaje(int? idBus = null)
     {
         var r = await app.Admin().PostAsJsonAsync("/api/viajes",
-            new { idHorario = 1, idBus = Interlocked.Increment(ref _bus), fechaSalida = app.NuevaFecha() });
+            new { idHorario = 1, idBus = idBus ?? Interlocked.Increment(ref _bus), fechaSalida = app.NuevaFecha() });
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
         return (await r.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("idViaje").GetInt32();
     }

@@ -36,4 +36,9 @@ public interface IConfirmacionVentaService
 public interface IVentaService
 {
     Task<VentaDto> ObtenerAsync(int id, UsuarioActual usuario);
+    /// <summary>
+    /// Anula boletos de la venta (todos si no se indican) y devuelve sus asientos a LIBRE.
+    /// La venta queda ANULADA cuando ya no le quedan boletos vigentes.
+    /// </summary>
+    Task<VentaDto> AnularAsync(int idVenta, AnularDto dto, UsuarioActual usuario);
 }

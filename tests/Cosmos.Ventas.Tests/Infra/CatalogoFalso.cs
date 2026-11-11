@@ -10,6 +10,8 @@ namespace Cosmos.Ventas.Tests.Infra;
 public class CatalogoFalso : ICatalogoClient
 {
     public decimal Precio { get; set; } = 120m;
+    /// <summary>Buses dados de baja (baja lógica en Catálogo: siguen existiendo, con activo = false).</summary>
+    public HashSet<int> BusesInactivos { get; } = [];
 
     public Task<HorarioCatalogo> ObtenerHorarioAsync(int idHorario, CancellationToken ct = default) =>
         Task.FromResult(new HorarioCatalogo(idHorario, 1, "Santa Cruz de la Sierra", "Cochabamba",
@@ -20,7 +22,8 @@ public class CatalogoFalso : ICatalogoClient
         Task.FromResult(new RutaCatalogo(idRuta, 1, "Santa Cruz de la Sierra", 2, "Cochabamba", true));
 
     public Task<BusCatalogo> ObtenerBusAsync(int idBus, CancellationToken ct = default) =>
-        Task.FromResult(new BusCatalogo(idBus, $"{100 + idBus}", $"{1000 + idBus}-TST", 3, "CAMA", true, 8));
+        Task.FromResult(new BusCatalogo(idBus, $"{100 + idBus}", $"{1000 + idBus}-TST", 3, "CAMA",
+            !BusesInactivos.Contains(idBus), 8));
 
     public Task<PlanoCatalogo> ObtenerPlanoAsync(int idBus, CancellationToken ct = default)
     {

@@ -125,7 +125,7 @@ public class ReservaService(
     {
         await using var tx = await uow.IniciarTransaccionAsync();
         var reserva = await reservas.BloquearAsync(id) ?? throw new NotFoundException($"No existe la reserva {id}.");
-        if (reserva.IdUsuario != usuario.Id && !usuario.Tiene(Permisos.VentasVer))
+        if (reserva.IdUsuario != usuario.Id && !usuario.Tiene(Permisos.VentasAnular))
             throw new ForbiddenException("No puede cancelar reservas de otros usuarios.");
         if (reserva.Estado != EstadoReserva.PENDIENTE)
             throw new ConflictException($"La reserva está {reserva.Estado} y no puede cancelarse.");

@@ -92,6 +92,8 @@ public class Boleto
     public decimal Precio { get; set; }
     public int IdTarifa { get; set; }
     public EstadoBoleto Estado { get; set; } = EstadoBoleto.VIGENTE;
+    public DateTime? FechaAnulacion { get; set; }
+    public int? IdUsuarioAnulo { get; set; }
 
     public Venta Venta { get; set; } = null!;
     public Pasajero Pasajero { get; set; } = null!;

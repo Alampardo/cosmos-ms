@@ -61,4 +61,7 @@ public interface IVentaRepository
     Task AgregarAsync(Venta venta);
     Task<Venta?> ObtenerCompletaAsync(int id);
     Task<int?> ObtenerIdPorReservaAsync(int idReserva);
+    /// <summary>SELECT ... FOR UPDATE de la venta. Al anular se bloquea la venta ANTES que sus asientos.</summary>
+    Task<Venta?> BloquearAsync(int id);
+    Task<List<Boleto>> ObtenerBoletosAsync(int idVenta);
 }

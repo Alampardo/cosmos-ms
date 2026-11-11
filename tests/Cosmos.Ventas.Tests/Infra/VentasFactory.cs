@@ -62,7 +62,7 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     public HttpClient Admin() => Cliente(1, "admin", ["ADMIN"],
-        ["CATALOGO_GESTIONAR", "VENTAS_CREAR", "VENTAS_VER", "PAGOS_REGISTRAR"]);
+        ["CATALOGO_GESTIONAR", "VIAJES_PROGRAMAR", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_ANULAR", "PAGOS_REGISTRAR"]);
 
     public HttpClient Vendedor(int id) => Cliente(id, $"vendedor{id}", ["VENDEDOR"],
         ["CATALOGO_VER", "VENTAS_CREAR", "VENTAS_VER", "PAGOS_REGISTRAR"]);

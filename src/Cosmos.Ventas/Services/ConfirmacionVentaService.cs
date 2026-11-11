@@ -107,7 +107,11 @@ public class ConfirmacionVentaService(
     private static string NuevoCodigo() => "CSM-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5));
 }
 
-public class VentaService(IVentaRepository ventas) : IVentaService
+public class VentaService(
+    IVentaRepository ventas,
+    IViajeRepository viajes,
+    IUnitOfWork uow,
+    ILogger<VentaService> logger) : IVentaService
 {
     public async Task<VentaDto> ObtenerAsync(int id, UsuarioActual usuario)
     {
@@ -115,5 +119,61 @@ public class VentaService(IVentaRepository ventas) : IVentaService
         if (venta.IdUsuarioVendedor != usuario.Id && !usuario.Tiene(Permisos.VentasVer))
             throw new ForbiddenException("No puede ver ventas de otros usuarios.");
         return venta.ToDto();
+    }
+
+    public async Task<VentaDto> AnularAsync(int idVenta, AnularDto dto, UsuarioActual usuario)
+    {
+        await using (var tx = await uow.IniciarTransaccionAsync())
+        {
+            // Bloqueo 1: la venta (dos anulaciones simultáneas quedan en fila).
+            var venta = await ventas.BloquearAsync(idVenta) ?? throw new NotFoundException($"No existe la venta {idVenta}.");
+            if (venta.Estado == EstadoVenta.ANULADA)
+                throw new ConflictException($"La venta {idVenta} ya está anulada.");
+
+            var viaje = await viajes.ObtenerPorIdAsync(venta.IdViaje);
+            if (viaje!.FechaHoraSalida <= DateTime.Now || viaje.Estado != EstadoViaje.PROGRAMADO)
+                throw new ConflictException("El viaje ya partió o no está programado: sus boletos no pueden anularse.");
+
+            var boletos = await ventas.ObtenerBoletosAsync(idVenta);
+            var pedidos = dto.IdBoletos is { Count: > 0 } ids
+                ? ids.Distinct().ToList()
+                : boletos.Where(b => b.Estado == EstadoBoleto.VIGENTE).Select(b => b.IdBoleto).ToList();
+
+            var ajenos = pedidos.Except(boletos.Select(b => b.IdBoleto)).ToList();
+            if (ajenos.Count > 0)
+                throw new NotFoundException($"La venta {idVenta} no tiene los boletos: {string.Join(", ", ajenos)}.");
+            var aAnular = boletos.Where(b => pedidos.Contains(b.IdBoleto)).ToList();
+            var yaAnulado = aAnular.FirstOrDefault(b => b.Estado == EstadoBoleto.ANULADO);
+            if (yaAnulado is not null)
+                throw new ConflictException($"El boleto {yaAnulado.Codigo} ya está anulado.");
+
+            // Bloqueo 2: los asientos (BARRERA 1), siempre después de la venta.
+            var asientos = (await viajes.BloquearAsientosPorIdAsync(aAnular.Select(b => b.IdViajeAsiento).ToList()))
+                .ToDictionary(a => a.IdViajeAsiento);
+
+            var ahora = DateTime.Now;
+            foreach (var b in aAnular)
+            {
+                b.Estado = EstadoBoleto.ANULADO; // numero_vigente pasa a NULL: el asiento puede venderse otra vez
+                b.FechaAnulacion = ahora;
+                b.IdUsuarioAnulo = usuario.Id;
+
+                var a = asientos[b.IdViajeAsiento];
+                if (a.Estado == EstadoAsiento.VENDIDO && a.IdReserva == venta.IdReserva)
+                {
+                    a.Estado = EstadoAsiento.LIBRE;
+                    a.IdReserva = null;
+                }
+            }
+
+            if (boletos.All(b => b.Estado == EstadoBoleto.ANULADO))
+                venta.Estado = EstadoVenta.ANULADA;
+
+            await uow.GuardarCambiosAsync();
+            await tx.CommitAsync();
+            logger.LogInformation("Venta {IdVenta}: {N} boleto(s) anulado(s) por el usuario {Usuario}",
+                idVenta, aAnular.Count, usuario.Username);
+        }
+        return (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
     }
 }

@@ -144,9 +144,13 @@ El asiento no tiene tipo ni precio propio, porque cada bus tiene un solo tipo.
 - Plano: los asientos que conservan número y posición mantienen su `idAsiento`. Un
   asiento que cambia de posición se reemplaza. Ventas debería guardar (idBus, número de
   asiento) y no depender solo del `idAsiento`.
-- **Bus:** dentro del catálogo ninguna tabla referencia al bus (su plano es parte de
-  él y se borra en cascada). Su uso real, en salidas y boletos, estará en otro servicio,
-  así que la regla "no eliminar un bus en uso" queda pendiente de esa integración.
+- **Bus: la baja es siempre lógica.** `DELETE /api/buses/{id}` solo lo marca inactivo
+  (`activo = false`) y conserva su plano; nunca se elimina la fila. Se reactiva con PUT
+  `activo: true`. Catálogo **no** consulta a Ventas si el bus está en uso: eso invertiría la
+  dependencia (Ventas → Catálogo) y acoplaría los servicios en círculo. En su lugar, Ventas no
+  acepta buses inactivos para viajes nuevos, y los viajes ya programados no se ven afectados
+  porque copiaron el plano al crearse. Como la fila del bus sigue existiendo, su tipo de
+  servicio sigue "en uso" y no puede borrarse.
 
 ## Datos de prueba
 
@@ -164,14 +168,27 @@ Flota Cosmos: reemplácelos antes de la presentación.
 
 | Método | Ruta | Acceso |
 |---|---|---|
-| POST | /api/viajes `{idHorario, idBus, fechaSalida}` | CATALOGO_GESTIONAR |
+| POST | /api/viajes `{idHorario, idBus, fechaSalida}` | VIAJES_PROGRAMAR |
 | GET | /api/viajes?idOrigen=&idDestino=&fecha= | autenticado (viajes PROGRAMADOS con salida futura) |
 | GET | /api/viajes/{id} | autenticado |
 | GET | /api/viajes/{id}/asientos | autenticado (estado LIBRE / RESERVADO / VENDIDO de cada asiento) |
 | POST | /api/reservas `{idViaje, cliente, asientos:[{numero, pasajero}]}` | VENTAS_CREAR |
-| GET / DELETE | /api/reservas/{id} | quien reservó, o VENTAS_VER |
+| GET | /api/reservas/{id} | quien reservó, o VENTAS_VER |
+| DELETE | /api/reservas/{id} (cancelar) | quien reservó, o VENTAS_ANULAR |
 | POST | /api/reservas/{id}/confirmar | VENTAS_CREAR + rol ADMIN o VENDEDOR |
 | GET | /api/ventas/{id} | quien vendió, o VENTAS_VER |
+| POST | /api/ventas/{id}/anular `{idBoletos?}` | VENTAS_ANULAR (sin body: todos los boletos vigentes) |
+
+Permisos (los emite Cosmos.Seguridad): `VIAJES_PROGRAMAR` programar viajes, `VENTAS_CREAR`
+vender boletos, `VENTAS_VER` ver ventas y reservas ajenas, `VENTAS_ANULAR` anular boletos y
+cancelar reservas ajenas. En los datos iniciales solo ADMIN tiene `VIAJES_PROGRAMAR` y
+`VENTAS_ANULAR`; se pueden asignar a otros roles desde Seguridad.
+
+**Anulación:** solo antes de la salida del viaje. Bloquea la venta y luego los asientos
+(`FOR UPDATE`), pasa los boletos a ANULADO (con fecha y usuario) y devuelve sus asientos a LIBRE.
+La venta queda ANULADA cuando ya no le quedan boletos vigentes. El boleto anulado sale del índice
+único (su `numero_vigente` pasa a NULL), así que el asiento puede volver a venderse. La devolución
+del dinero será responsabilidad de Pagos.
 
 ## Relación con Catálogo
 
@@ -231,5 +248,8 @@ Levantan Ventas en memoria (WebApplicationFactory) contra MySQL real, en la base
 - La tarifa cambia entre la reserva y la confirmación → el boleto conserva el precio cotizado.
 - Reserva vencida → el asiento aparece LIBRE, la reserva queda EXPIRADA y otro puede reservarlo.
 - Un PASAJERO no puede confirmar sin pagar → 403.
+- Anular libera el asiento y permite venderlo otra vez (boletos ANULADO + VIGENTE del mismo asiento).
+- Programar viajes exige VIAJES_PROGRAMAR; CATALOGO_GESTIONAR ya no alcanza → 403.
+- Bus dado de baja en Catálogo → no se aceptan viajes nuevos con él; sus viajes ya programados siguen vendiendo.
 
 Si se quita el `FOR UPDATE`, la primera prueba falla: dos vendedores obtienen el mismo asiento.

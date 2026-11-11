@@ -160,4 +160,11 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
 
     public Task<int?> ObtenerIdPorReservaAsync(int idReserva) =>
         db.Ventas.Where(v => v.IdReserva == idReserva).Select(v => (int?)v.IdVenta).FirstOrDefaultAsync();
+
+    public async Task<Venta?> BloquearAsync(int id) => (await db.Ventas
+        .FromSqlInterpolated($"SELECT * FROM venta WHERE id_venta = {id} FOR UPDATE")
+        .ToListAsync()).FirstOrDefault();
+
+    public Task<List<Boleto>> ObtenerBoletosAsync(int idVenta) =>
+        db.Boletos.Where(b => b.IdVenta == idVenta).OrderBy(b => b.NumeroAsiento).ToListAsync();
 }
