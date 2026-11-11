@@ -103,7 +103,7 @@ INSERT INTO rol (nombre, descripcion) VALUES
   ('ADMIN',       'Administrador: gestiona seguridad, catálogo y reportes'),
   ('VENDEDOR',    'Encargado de Venta: vende boletos en la terminal'),
   ('DESPACHADOR', 'Encargado de Despachar: manifiesto de pasajeros y verificación de abordaje'),
-  ('CLIENTE',     'Pasajero: compra boletos en línea');
+  ('PASAJERO',    'Pasajero: compra boletos en línea');
 
 INSERT INTO permiso (codigo, nombre, descripcion) VALUES
   ('SEGURIDAD_GESTIONAR', 'Gestionar seguridad',  'CRUD de usuarios, roles y permisos'),
@@ -133,8 +133,8 @@ SELECT r.id_rol, p.id_permiso FROM rol r JOIN permiso p
   ON p.codigo IN ('CATALOGO_VER','MANIFIESTO_VER','ABORDAJE_VERIFICAR')
 WHERE r.nombre = 'DESPACHADOR';
 
--- CLIENTE
+-- PASAJERO
 INSERT INTO rol_permiso (id_rol, id_permiso)
 SELECT r.id_rol, p.id_permiso FROM rol r JOIN permiso p
   ON p.codigo IN ('CATALOGO_VER','VENTAS_CREAR','PAGOS_REGISTRAR')
-WHERE r.nombre = 'CLIENTE';
+WHERE r.nombre = 'PASAJERO';

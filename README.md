@@ -52,7 +52,7 @@ Al arrancar, si la tabla `usuario` está vacía se crea el admin
 | ADMIN | Administrador | todos |
 | VENDEDOR | Encargado de Venta | CATALOGO_VER, VENTAS_CREAR, VENTAS_VER, PAGOS_REGISTRAR |
 | DESPACHADOR | Encargado de Despachar | CATALOGO_VER, MANIFIESTO_VER, ABORDAJE_VERIFICAR |
-| CLIENTE | Pasajero | CATALOGO_VER, VENTAS_CREAR, PAGOS_REGISTRAR |
+| PASAJERO | Pasajero | CATALOGO_VER, VENTAS_CREAR, PAGOS_REGISTRAR |
 
 ## Modelo de roles y permisos
 
