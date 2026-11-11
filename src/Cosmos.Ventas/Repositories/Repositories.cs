@@ -1,0 +1,163 @@
+﻿using Cosmos.Ventas.Data;
+using Cosmos.Ventas.Models;
+using Cosmos.Ventas.Repositories.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace Cosmos.Ventas.Repositories;
+
+public class UnitOfWork(VentasDbContext db) : IUnitOfWork
+{
+    public Task<IDbContextTransaction> IniciarTransaccionAsync() => db.Database.BeginTransactionAsync();
+    public Task GuardarCambiosAsync() => db.SaveChangesAsync();
+}
+
+public class ViajeRepository(VentasDbContext db) : IViajeRepository
+{
+    public async Task AgregarAsync(Viaje viaje) => await db.Viajes.AddAsync(viaje);
+
+    public Task<Viaje?> ObtenerPorIdAsync(int id) => db.Viajes.FirstOrDefaultAsync(v => v.IdViaje == id);
+
+    // Libre = LIBRE, o RESERVADO por una reserva que ya venciÃ³ (aunque el proceso de limpieza no haya pasado).
+    private IQueryable<ViajeConConteo> ConConteo(IQueryable<Viaje> q, DateTime ahora) => q.Select(v => new ViajeConConteo(
+        v,
+        v.Asientos.Count,
+        v.Asientos.Count(a => a.Estado == EstadoAsiento.LIBRE ||
+                              (a.Estado == EstadoAsiento.RESERVADO && a.Reserva!.Estado == EstadoReserva.PENDIENTE &&
+                               a.Reserva.ExpiraEn <= ahora))));
+
+    public Task<ViajeConConteo?> ObtenerConConteoAsync(int id, DateTime ahora) =>
+        ConConteo(db.Viajes.AsNoTracking().Where(v => v.IdViaje == id), ahora).FirstOrDefaultAsync();
+
+    public Task<List<ViajeConConteo>> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha, DateTime ahora) =>
+        ConConteo(db.Viajes.AsNoTracking()
+            .Where(v => v.Estado == EstadoViaje.PROGRAMADO && v.FechaHoraSalida > ahora &&
+                        (idOrigen == null || v.IdCiudadOrigen == idOrigen) &&
+                        (idDestino == null || v.IdCiudadDestino == idDestino) &&
+                        (fecha == null || v.FechaSalida == fecha))
+            .OrderBy(v => v.FechaHoraSalida), ahora)
+        .ToListAsync();
+
+    public Task<bool> ExisteHorarioFechaAsync(int idHorario, DateOnly fecha) =>
+        db.Viajes.AnyAsync(v => v.IdHorario == idHorario && v.FechaSalida == fecha);
+
+    public Task<Viaje?> BuscarSolapadoDelBusAsync(int idBus, DateTime salida, DateTime llegada) =>
+        db.Viajes.AsNoTracking().FirstOrDefaultAsync(v =>
+            v.IdBus == idBus && v.Estado != EstadoViaje.CANCELADO &&
+            v.FechaHoraSalida < llegada && salida < v.FechaHoraLlegada);
+
+    public Task<List<ViajeAsiento>> ListarAsientosAsync(int idViaje) =>
+        db.ViajeAsientos.AsNoTracking().Where(a => a.IdViaje == idViaje).OrderBy(a => a.Numero).ToListAsync();
+
+    public Task<List<ViajeAsiento>> BloquearAsientosAsync(int idViaje, IReadOnlyCollection<short> numeros)
+    {
+        // ParÃ¡metros {0}, {1}, ... -> nunca se concatena texto del usuario en el SQL.
+        var marcadores = string.Join(", ", numeros.Select((_, i) => $"{{{i + 1}}}"));
+        object[] valores = [idViaje, .. numeros.Cast<object>()];
+        return db.ViajeAsientos
+            .FromSqlRaw($"SELECT * FROM viaje_asiento WHERE id_viaje = {{0}} AND numero IN ({marcadores}) " +
+                        "ORDER BY numero FOR UPDATE", valores)
+            .ToListAsync();
+    }
+
+    public Task<List<ViajeAsiento>> BloquearAsientosPorIdAsync(IReadOnlyCollection<int> ids)
+    {
+        var marcadores = string.Join(", ", ids.Select((_, i) => $"{{{i}}}"));
+        return db.ViajeAsientos
+            .FromSqlRaw($"SELECT * FROM viaje_asiento WHERE id_viaje_asiento IN ({marcadores}) " +
+                        "ORDER BY id_viaje_asiento FOR UPDATE", ids.Cast<object>().ToArray())
+            .ToListAsync();
+    }
+}
+
+public class ReservaRepository(VentasDbContext db) : IReservaRepository
+{
+    public async Task AgregarAsync(Reserva reserva) => await db.Reservas.AddAsync(reserva);
+
+    public Task<Reserva?> ObtenerCompletaAsync(int id) => db.Reservas.AsNoTracking()
+        .Include(r => r.Viaje)
+        .Include(r => r.Cliente)
+        .Include(r => r.Detalle).ThenInclude(d => d.Pasajero)
+        .AsSplitQuery()
+        .FirstOrDefaultAsync(r => r.IdReserva == id);
+
+    // ToListAsync (no FirstOrDefault): asÃ­ EF ejecuta el SQL tal cual, sin envolverlo en una subconsulta.
+    public async Task<Reserva?> BloquearAsync(int id) => (await db.Reservas
+        .FromSqlInterpolated($"SELECT * FROM reserva WHERE id_reserva = {id} FOR UPDATE")
+        .ToListAsync()).FirstOrDefault();
+
+    public Task<List<Reserva>> BloquearVencidasAsync(DateTime ahora, int? idViaje) => db.Reservas
+        .FromSqlInterpolated($@"SELECT * FROM reserva
+                                WHERE estado = 'PENDIENTE' AND expira_en <= {ahora}
+                                  AND ({idViaje} IS NULL OR id_viaje = {idViaje})
+                                ORDER BY id_reserva FOR UPDATE")
+        .ToListAsync();
+
+    public Task<List<ReservaAsiento>> ObtenerDetalleAsync(int idReserva) => db.ReservaAsientos
+        .Include(d => d.Pasajero)
+        .Where(d => d.IdReserva == idReserva)
+        .OrderBy(d => d.NumeroAsiento)
+        .ToListAsync();
+
+    public Task<Dictionary<int, Reserva>> ObtenerPorIdsAsync(IEnumerable<int> ids)
+    {
+        var lista = ids.Distinct().ToList();
+        return db.Reservas.AsNoTracking().Where(r => lista.Contains(r.IdReserva)).ToDictionaryAsync(r => r.IdReserva);
+    }
+
+    public async Task<List<string>> DocumentosOcupadosAsync(int idViaje, IReadOnlyCollection<string> documentos, DateTime ahora)
+    {
+        var conBoleto = await db.Boletos
+            .Where(b => b.IdViaje == idViaje && b.Estado == EstadoBoleto.VIGENTE && documentos.Contains(b.Pasajero.Documento))
+            .Select(b => b.Pasajero.Documento).ToListAsync();
+        var conReserva = await db.ReservaAsientos
+            .Where(d => d.Reserva.IdViaje == idViaje && d.Reserva.Estado == EstadoReserva.PENDIENTE &&
+                        d.Reserva.ExpiraEn > ahora && documentos.Contains(d.Pasajero.Documento))
+            .Select(d => d.Pasajero.Documento).ToListAsync();
+        return conBoleto.Concat(conReserva).Distinct().ToList();
+    }
+}
+
+/// <summary>
+/// Alta o actualizaciÃ³n por documento con INSERT ... ON DUPLICATE KEY UPDATE: si dos
+/// reservas registran a la misma persona a la vez, ninguna falla por clave duplicada.
+/// </summary>
+public class PersonaRepository(VentasDbContext db) : IPersonaRepository
+{
+    public async Task<int> GuardarClienteAsync(Cliente c)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO cliente (documento, nombres, apellidos, telefono, email, fecha_registro)
+            VALUES ({c.Documento}, {c.Nombres}, {c.Apellidos}, {c.Telefono}, {c.Email}, {DateTime.Now})
+            ON DUPLICATE KEY UPDATE nombres = VALUES(nombres), apellidos = VALUES(apellidos),
+                telefono = COALESCE(VALUES(telefono), telefono), email = COALESCE(VALUES(email), email)");
+        return await db.Clientes.Where(x => x.Documento == c.Documento).Select(x => x.IdCliente).SingleAsync();
+    }
+
+    public async Task<int> GuardarPasajeroAsync(Pasajero p)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO pasajero (documento, nombres, apellidos, fecha_nacimiento, telefono)
+            VALUES ({p.Documento}, {p.Nombres}, {p.Apellidos}, {p.FechaNacimiento}, {p.Telefono})
+            ON DUPLICATE KEY UPDATE nombres = VALUES(nombres), apellidos = VALUES(apellidos),
+                fecha_nacimiento = COALESCE(VALUES(fecha_nacimiento), fecha_nacimiento),
+                telefono = COALESCE(VALUES(telefono), telefono)");
+        return await db.Pasajeros.Where(x => x.Documento == p.Documento).Select(x => x.IdPasajero).SingleAsync();
+    }
+}
+
+public class VentaRepository(VentasDbContext db) : IVentaRepository
+{
+    public async Task AgregarAsync(Venta venta) => await db.Ventas.AddAsync(venta);
+
+    public Task<Venta?> ObtenerCompletaAsync(int id) => db.Ventas.AsNoTracking()
+        .Include(v => v.Viaje)
+        .Include(v => v.Cliente)
+        .Include(v => v.Boletos).ThenInclude(b => b.Pasajero)
+        .Include(v => v.Boletos).ThenInclude(b => b.ViajeAsiento)
+        .AsSplitQuery()
+        .FirstOrDefaultAsync(v => v.IdVenta == id);
+
+    public Task<int?> ObtenerIdPorReservaAsync(int idReserva) =>
+        db.Ventas.Where(v => v.IdReserva == idReserva).Select(v => (int?)v.IdVenta).FirstOrDefaultAsync();
+}

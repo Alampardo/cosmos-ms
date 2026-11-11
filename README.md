@@ -5,11 +5,15 @@ Cosmos.sln
 db/
   db_cosmos_seguridad.sql      ← esquema + roles/permisos iniciales
   db_cosmos_catalogo.sql       ← esquema + datos de prueba (rutas, horarios, tarifas, buses)
+  db_cosmos_ventas.sql         ← esquema (sin datos: los viajes se programan por la API)
 src/
   Cosmos.Seguridad/            ← :5001  (MySQL, emite JWT, BCrypt)
   Cosmos.Catalogo/             ← :5002  (MySQL, valida el JWT de Seguridad)
+  Cosmos.Ventas/               ← :5003  (MySQL, consume Catálogo por HTTP)
     Controllers/  Services/(Interfaces)  Repositories/(Interfaces)
-    Models/  DTOs/  Data/  Middleware/  Exceptions/
+    Models/  DTOs/  Data/  Middleware/  Exceptions/  (Ventas además: Clients/)
+tests/
+  Cosmos.Ventas.Tests/         ← pruebas de concurrencia contra MySQL real
 ```
 
 ## Levantar los servicios
@@ -19,14 +23,20 @@ src/
    ```
    C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_seguridad.sql
    C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_catalogo.sql
+   C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_ventas.sql
    ```
 3. Ejecutar cada uno en su terminal:
    ```
    dotnet run --project src/Cosmos.Seguridad
    dotnet run --project src/Cosmos.Catalogo
+   dotnet run --project src/Cosmos.Ventas
    ```
-   Swagger: http://localhost:5001/swagger y http://localhost:5002/swagger
+   Swagger: http://localhost:5001/swagger, :5002/swagger y :5003/swagger
    · Salud: `/health` en cada puerto.
+4. Pruebas de concurrencia (con MySQL encendido; no necesitan los servicios levantados):
+   ```
+   dotnet test
+   ```
 
 Al arrancar Seguridad, si la tabla `usuario` está vacía se crea el admin
 (`admin` / `Admin123*`, configurable en `appsettings.json` → `SeedAdmin`).
@@ -147,3 +157,79 @@ SEMICAMA y CAMA vigentes desde 2026-07-01 (más un histórico Santa Cruz↔Cocha
 2+2 (44) y 310 NORMAL 2+2 (48).
 **Distancias, tiempos, horarios y precios son aproximados**, no datos oficiales de
 Flota Cosmos: reemplácelos antes de la presentación.
+
+---
+
+# Cosmos.Ventas (:5003)
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| POST | /api/viajes `{idHorario, idBus, fechaSalida}` | CATALOGO_GESTIONAR |
+| GET | /api/viajes?idOrigen=&idDestino=&fecha= | autenticado (viajes PROGRAMADOS con salida futura) |
+| GET | /api/viajes/{id} | autenticado |
+| GET | /api/viajes/{id}/asientos | autenticado (estado LIBRE / RESERVADO / VENDIDO de cada asiento) |
+| POST | /api/reservas `{idViaje, cliente, asientos:[{numero, pasajero}]}` | VENTAS_CREAR |
+| GET / DELETE | /api/reservas/{id} | quien reservó, o VENTAS_VER |
+| POST | /api/reservas/{id}/confirmar | VENTAS_CREAR + rol ADMIN o VENDEDOR |
+| GET | /api/ventas/{id} | quien vendió, o VENTAS_VER |
+
+## Relación con Catálogo
+
+Ventas llama a Catálogo con un cliente tipado de **HttpClientFactory** (`Clients/CatalogoClient.cs`),
+reenviando el JWT del usuario. Si Catálogo no responde, Ventas devuelve 503.
+
+- **Al programar** un viaje: lee horario, ruta, bus y plano, valida (horario y ruta activos,
+  el horario opera ese día, el bus no está en otro viaje que se cruce, no existe ya el viaje de
+  ese horario y fecha) y **copia** cada asiento a `viaje_asiento`. Después el viaje no vuelve a
+  consultar Catálogo: su plano, búsqueda y venta funcionan aunque Catálogo esté caído.
+- **Al reservar**: pide la tarifa vigente de (ruta, tipo de servicio del bus) a la fecha de hoy y
+  guarda el precio en `reserva_asiento`. La confirmación lo copia a `boleto.precio`. Se cotiza
+  al reservar y no al confirmar para que el monto que Pagos cobre sea exactamente el del boleto.
+
+## Flujo de venta
+
+1. **Reservar** (`POST /api/reservas`): bloquea los asientos 15 minutos (`Reservas:MinutosExpiracion`).
+   El cliente (quien compra) y los pasajeros (quienes viajan) pueden ser personas distintas.
+   Un pasajero no puede tener dos asientos en el mismo viaje.
+2. **Confirmar** (`IConfirmacionVentaService.ConfirmarAsync`): crea la venta y un boleto por asiento.
+   Es independiente de HTTP: hoy la llama `POST /api/reservas/{id}/confirmar` (origen `DIRECTA`,
+   venta en ventanilla) y más adelante la llamará Pagos (origen `PAGOS`). Es **idempotente**:
+   confirmar dos veces la misma reserva devuelve la misma venta, así un reintento de Pagos no
+   duplica boletos. Un PASAJERO no puede usar la confirmación directa (debe pasar por Pagos).
+
+## Control de concurrencia
+
+**Barrera 1 (código):** reservar y confirmar abren una transacción y bloquean las filas de
+`viaje_asiento` con `SELECT ... FOR UPDATE` antes de cambiar su estado. Si dos vendedores piden el
+mismo asiento a la vez, el segundo espera al COMMIT del primero, lee el asiento ya RESERVADO y recibe
+409. Los asientos se bloquean ordenados (por número o id) y siempre después de la reserva, para que
+dos operaciones no se interbloqueen.
+
+**Barrera 2 (motor):** `boleto` tiene la columna generada
+`numero_vigente = IF(estado = 'VIGENTE', numero_asiento, NULL)` y el índice
+`UNIQUE (id_viaje, numero_vigente)`. MySQL no tiene índices parciales; como los NULL no chocan en un
+UNIQUE, solo los boletos vigentes compiten. Aunque un error de código o un script se saltara la
+barrera 1, el motor rechaza el segundo boleto vigente del asiento. `venta.id_reserva` también es UNIQUE.
+
+## Expiración de reservas
+
+- `ExpiracionReservasWorker` (BackgroundService) corre cada 30 s (`Reservas:IntervaloLimpiezaSegundos`),
+  marca EXPIRADAS las reservas vencidas y devuelve sus asientos a LIBRE.
+- Si el proceso estuviera detenido: `GET /api/viajes/{id}/asientos` libera antes las vencidas de ese
+  viaje, la búsqueda cuenta como libres los asientos de reservas vencidas, una reserva nueva puede
+  tomar un asiento cuya reserva venció, y confirmar una reserva vencida responde 409.
+
+## Pruebas (`tests/Cosmos.Ventas.Tests`)
+
+Levantan Ventas en memoria (WebApplicationFactory) contra MySQL real, en la base
+`db_cosmos_ventas_test` creada con el mismo script. Catálogo se reemplaza por un doble en memoria.
+
+- 20 vendedores reservan el mismo asiento a la vez → exactamente 1 recibe 201 y 19 reciben 409.
+- Reservas cruzadas (1,2) y (2,1) a la vez → una gana, ninguna termina en interbloqueo (500).
+- 10 confirmaciones simultáneas de la misma reserva → una sola venta y un solo boleto.
+- INSERT directo de un segundo boleto vigente → MySQL lo rechaza con `uq_boleto_asiento_vigente`.
+- La tarifa cambia entre la reserva y la confirmación → el boleto conserva el precio cotizado.
+- Reserva vencida → el asiento aparece LIBRE, la reserva queda EXPIRADA y otro puede reservarlo.
+- Un PASAJERO no puede confirmar sin pagar → 403.
+
+Si se quita el `FOR UPDATE`, la primera prueba falla: dos vendedores obtienen el mismo asiento.

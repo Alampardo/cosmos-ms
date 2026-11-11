@@ -1,0 +1,41 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using Cosmos.Ventas.Exceptions;
+
+namespace Cosmos.Ventas.Services;
+
+/// <summary>Usuario autenticado, armado desde los claims del JWT de Seguridad.</summary>
+public record UsuarioActual(int Id, string Username, IReadOnlySet<string> Roles, IReadOnlySet<string> Permisos)
+{
+    public bool Tiene(string permiso) => Permisos.Contains(permiso);
+
+    public static UsuarioActual Desde(ClaimsPrincipal user) => new(
+        int.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)
+            ? id : throw new ForbiddenException("Token sin identificador de usuario."),
+        user.FindFirstValue("username") ?? "",
+        user.FindAll("role").Select(c => c.Value).ToHashSet(),
+        user.FindAll("permiso").Select(c => c.Value).ToHashSet());
+}
+
+public static class Permisos
+{
+    public const string VentasCrear = "VENTAS_CREAR";
+    public const string VentasVer = "VENTAS_VER";
+    public const string CatalogoGestionar = "CATALOGO_GESTIONAR";
+}
+
+public class ReservasOptions
+{
+    public const string Seccion = "Reservas";
+    /// <summary>Minutos que una reserva bloquea los asientos antes de expirar.</summary>
+    public int MinutosExpiracion { get; set; } = 15;
+    /// <summary>Cada cuánto corre el proceso que libera las reservas vencidas.</summary>
+    public int IntervaloLimpiezaSegundos { get; set; } = 30;
+}
+
+public static class Dias
+{
+    private static readonly string[] Codigos = ["DOM", "LUN", "MAR", "MIE", "JUE", "VIE", "SAB"];
+    /// <summary>Código de Catálogo (LUN..DOM) para el día de la semana de la fecha.</summary>
+    public static string Codigo(DateOnly fecha) => Codigos[(int)fecha.DayOfWeek];
+}
