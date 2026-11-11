@@ -7,6 +7,7 @@ db/
   db_cosmos_catalogo.sql       ← esquema + datos de prueba (rutas, horarios, tarifas, buses)
   db_cosmos_ventas.sql         ← esquema (sin datos: los viajes se programan por la API)
 src/
+  Cosmos.Gateway/              ← :5000  (Ocelot: única entrada para el frontend, valida el JWT)
   Cosmos.Seguridad/            ← :5001  (MySQL, emite JWT, BCrypt)
   Cosmos.Catalogo/             ← :5002  (MySQL, valida el JWT de Seguridad)
   Cosmos.Ventas/               ← :5003  (MySQL, consume Catálogo por HTTP)
@@ -30,9 +31,11 @@ tests/
    dotnet run --project src/Cosmos.Seguridad
    dotnet run --project src/Cosmos.Catalogo
    dotnet run --project src/Cosmos.Ventas
+   dotnet run --project src/Cosmos.Gateway
    ```
-   Swagger: http://localhost:5001/swagger, :5002/swagger y :5003/swagger
-   · Salud: `/health` en cada puerto.
+   El frontend usa **solo http://localhost:5000** (ver *Cosmos.Gateway* más abajo).
+   Swagger (para desarrollo, directo a cada servicio): http://localhost:5001/swagger,
+   :5002/swagger y :5003/swagger · Salud: `/health` en cada puerto, incluido el 5000.
 4. Pruebas de concurrencia (con MySQL encendido; no necesitan los servicios levantados):
    ```
    dotnet test
@@ -40,8 +43,42 @@ tests/
 
 Al arrancar Seguridad, si la tabla `usuario` está vacía se crea el admin
 (`admin` / `Admin123*`, configurable en `appsettings.json` → `SeedAdmin`).
-Para usar Catálogo, obtenga un token con `POST :5001/api/auth/login` y envíelo
-como `Authorization: Bearer <token>`.
+Obtenga un token con `POST :5000/api/auth/login` y envíelo como
+`Authorization: Bearer <token>` en el resto de las llamadas al 5000.
+
+---
+
+# Cosmos.Gateway (:5000)
+
+API Gateway con Ocelot 24.1. Es la única puerta de entrada: el frontend Angular
+nunca habla directamente con los microservicios.
+
+| Prefijo | Servicio |
+|---|---|
+| /api/auth, /api/usuarios, /api/roles, /api/permisos | Seguridad :5001 |
+| /api/departamentos, /api/ciudades, /api/rutas, /api/horarios, /api/tipos-servicio, /api/tarifas, /api/buses | Catálogo :5002 |
+| /api/viajes, /api/reservas, /api/ventas | Ventas :5003 |
+| (pendiente) Pagos | :5004 |
+| (pendiente) Reportes | :5005 |
+
+- **Rutas** (`ocelot.json`): dos por recurso, `/api/<recurso>` (colección) y
+  `/api/<recurso>/{id}` (elemento). Como `{id}` es el último segmento, también
+  cubre las subrutas (`/api/buses/3/plano`, `/api/reservas/7/confirmar`…). El
+  query string se reenvía. Al final del archivo hay un comentario que indica
+  dónde agregar Pagos y Reportes.
+- **Autenticación, no autorización.** El gateway valida firma, emisor, audiencia
+  y vencimiento del JWT (misma `Jwt:Key` que Seguridad) y responde **401** si el
+  token falta, es inválido o está vencido. Única ruta pública: `POST /api/auth/login`.
+  Los permisos los sigue verificando cada microservicio (un VENDEDOR con token
+  válido recibe 403 de Ventas al programar un viaje), así un servicio queda
+  protegido aunque se le llame sin pasar por el gateway.
+- **Token**: la cabecera `Authorization` se reenvía intacta al servicio de destino.
+- **CORS**: solo en el gateway, para `http://localhost:4200`, cualquier método y
+  cabecera. Los microservicios ya no habilitan CORS: el navegador no les habla, y
+  si gateway y servicio agregaran `Access-Control-Allow-Origin` la cabecera saldría
+  duplicada y el navegador rechazaría la respuesta.
+- Ventas sigue llamando a Catálogo directamente (:5002): es una llamada entre
+  servicios, no del frontend.
 
 ---
 
@@ -99,7 +136,7 @@ por usuario, una fila por cada (rol, permiso) con su estado `concedido`. Por eso
 
 HS256, claims: `sub` (id_usuario), `email`, `username`, `nombre`, `role` (uno por rol)
 y `permiso` (uno por código). `Jwt:Key`, `Issuer` y `Audience` deben ser idénticos en
-cada microservicio que valide tokens (hoy Catálogo; luego el API Gateway).
+el gateway y en cada microservicio que valide tokens (Catálogo, Ventas).
 **Cambie `Jwt:Key` antes de desplegar, en todos los `appsettings.json` a la vez.**
 
 ---
