@@ -98,10 +98,12 @@ CREATE TABLE rol_permiso_usuario (
 -- =====================================================================
 --  Datos iniciales
 -- =====================================================================
+-- Un rol por cada actor del sistema
 INSERT INTO rol (nombre, descripcion) VALUES
-  ('ADMIN',    'Administrador del sistema'),
-  ('VENDEDOR', 'Vendedor de boletos en terminal'),
-  ('CLIENTE',  'Cliente que compra boletos en línea');
+  ('ADMIN',       'Administrador: gestiona seguridad, catálogo y reportes'),
+  ('VENDEDOR',    'Encargado de Venta: vende boletos en la terminal'),
+  ('DESPACHADOR', 'Encargado de Despachar: manifiesto de pasajeros y verificación de abordaje'),
+  ('CLIENTE',     'Pasajero: compra boletos en línea');
 
 INSERT INTO permiso (codigo, nombre, descripcion) VALUES
   ('SEGURIDAD_GESTIONAR', 'Gestionar seguridad',  'CRUD de usuarios, roles y permisos'),
@@ -111,6 +113,8 @@ INSERT INTO permiso (codigo, nombre, descripcion) VALUES
   ('VENTAS_VER',          'Ver ventas',           'Consultar ventas realizadas'),
   ('VENTAS_ANULAR',       'Anular ventas',        'Anular boletos vendidos'),
   ('PAGOS_REGISTRAR',     'Registrar pagos',      'Registrar pagos de boletos'),
+  ('MANIFIESTO_VER',      'Ver manifiesto',       'Consultar e imprimir el manifiesto de pasajeros de una salida'),
+  ('ABORDAJE_VERIFICAR',  'Verificar abordaje',   'Validar boletos y marcar a los pasajeros como abordados'),
   ('REPORTES_VER',        'Ver reportes',         'Consultar reportes y estadísticas');
 
 -- ADMIN: todos los permisos
@@ -122,6 +126,12 @@ INSERT INTO rol_permiso (id_rol, id_permiso)
 SELECT r.id_rol, p.id_permiso FROM rol r JOIN permiso p
   ON p.codigo IN ('CATALOGO_VER','VENTAS_CREAR','VENTAS_VER','PAGOS_REGISTRAR')
 WHERE r.nombre = 'VENDEDOR';
+
+-- DESPACHADOR
+INSERT INTO rol_permiso (id_rol, id_permiso)
+SELECT r.id_rol, p.id_permiso FROM rol r JOIN permiso p
+  ON p.codigo IN ('CATALOGO_VER','MANIFIESTO_VER','ABORDAJE_VERIFICAR')
+WHERE r.nombre = 'DESPACHADOR';
 
 -- CLIENTE
 INSERT INTO rol_permiso (id_rol, id_permiso)
