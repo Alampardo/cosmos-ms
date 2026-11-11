@@ -60,7 +60,7 @@ builder.Services
     });
 
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Politicas.GestionarSeguridad, p => p.RequireClaim(CosmosClaims.Permiso, "SEGURIDAD_GESTIONAR"));
+    .AddPolicy(Politicas.GestionarSeguridad, p => p.RequireClaim(CosmosClaims.Permiso, PermisosSistema.GestionarSeguridad));
 
 // ---------- API ----------
 builder.Services.AddControllers();

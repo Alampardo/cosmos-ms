@@ -80,6 +80,37 @@ public class UsuarioService(
         return (await Buscar(id)).ToDto();
     }
 
+    public async Task<List<AccesoUsuarioDto>> ListarAccesosAsync(int id) => Accesos(await Buscar(id));
+
+    public async Task<List<AccesoUsuarioDto>> CambiarAccesoAsync(int id, AccesoRefDto dto, bool conceder, int idUsuarioActual)
+    {
+        var usuario = await Buscar(id);
+
+        var fila = usuario.RolPermisoUsuarios.FirstOrDefault(x =>
+            x.RolPermiso.IdRol == dto.IdRol && x.RolPermiso.IdPermiso == dto.IdPermiso);
+
+        if (fila is null)
+        {
+            if (usuario.RolPermisoUsuarios.All(x => x.RolPermiso.IdRol != dto.IdRol))
+                throw new NotFoundException($"El usuario {id} no tiene asignado el rol {dto.IdRol}.");
+            throw new NotFoundException($"El rol {dto.IdRol} no incluye el permiso {dto.IdPermiso}.");
+        }
+
+        if (fila.Concedido == conceder) return Accesos(usuario); // ya estaba así: idempotente
+
+        fila.Concedido = conceder;
+        fila.FechaRevocacion = conceder ? null : DateTime.Now;
+
+        // Evita que un administrador se quite a sí mismo la gestión de seguridad.
+        if (!conceder && id == idUsuarioActual &&
+            !usuario.PermisosActivos().Contains(PermisosSistema.GestionarSeguridad))
+            throw new BadRequestException(
+                $"No puede revocarse a sí mismo {PermisosSistema.GestionarSeguridad}: perdería el acceso a esta gestión.");
+
+        await usuarios.GuardarCambiosAsync();
+        return Accesos(usuario);
+    }
+
     public async Task DesactivarAsync(int id, int idUsuarioActual)
     {
         if (id == idUsuarioActual)
@@ -95,6 +126,11 @@ public class UsuarioService(
     private async Task<Usuario> Buscar(int id) =>
         await usuarios.ObtenerPorIdAsync(id)
         ?? throw new NotFoundException($"No existe el usuario {id}.");
+
+    private static List<AccesoUsuarioDto> Accesos(Usuario u) => u.RolPermisoUsuarios
+        .Select(x => x.ToAccesoDto())
+        .OrderBy(a => a.Rol).ThenBy(a => a.Permiso)
+        .ToList();
 
     private async Task ValidarUnicos(string email, string username, string? ci, int? excluirId)
     {

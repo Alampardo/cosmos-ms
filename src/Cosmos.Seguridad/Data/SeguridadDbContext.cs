@@ -79,7 +79,9 @@ public class SeguridadDbContext(DbContextOptions<SeguridadDbContext> options) : 
             e.Property(x => x.IdRolPermisoUsuario).HasColumnName("id_rol_permiso_usuario");
             e.Property(x => x.IdUsuario).HasColumnName("id_usuario");
             e.Property(x => x.IdRolPermiso).HasColumnName("id_rol_permiso");
+            e.Property(x => x.Concedido).HasColumnName("concedido");
             e.Property(x => x.FechaAsignacion).HasColumnName("fecha_asignacion");
+            e.Property(x => x.FechaRevocacion).HasColumnName("fecha_revocacion");
             e.HasIndex(x => new { x.IdUsuario, x.IdRolPermiso }).IsUnique();
             e.HasOne(x => x.Usuario).WithMany(u => u.RolPermisoUsuarios)
              .HasForeignKey(x => x.IdUsuario).OnDelete(DeleteBehavior.Cascade);

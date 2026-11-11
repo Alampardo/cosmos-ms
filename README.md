@@ -36,6 +36,9 @@ Al arrancar, si la tabla `usuario` está vacía se crea el admin
 | GET/PUT/DELETE | /api/usuarios/{id} | SEGURIDAD_GESTIONAR (DELETE = baja lógica) |
 | PUT | /api/usuarios/{id}/password | SEGURIDAD_GESTIONAR |
 | PUT | /api/usuarios/{id}/roles | SEGURIDAD_GESTIONAR (reemplaza roles) |
+| GET | /api/usuarios/{id}/accesos | SEGURIDAD_GESTIONAR (estado de cada permiso de sus roles) |
+| POST | /api/usuarios/{id}/accesos/revocar | SEGURIDAD_GESTIONAR, body `{idRol, idPermiso}` |
+| POST | /api/usuarios/{id}/accesos/conceder | SEGURIDAD_GESTIONAR, body `{idRol, idPermiso}` |
 | GET/POST | /api/roles | SEGURIDAD_GESTIONAR |
 | GET/PUT/DELETE | /api/roles/{id} | SEGURIDAD_GESTIONAR |
 | PUT | /api/roles/{id}/permisos | SEGURIDAD_GESTIONAR (reemplaza permisos) |
@@ -45,10 +48,20 @@ Al arrancar, si la tabla `usuario` está vacía se crea el admin
 ## Modelo de roles y permisos
 
 `rol_permiso` define qué permisos tiene cada rol; `rol_permiso_usuario` guarda,
-por usuario, una fila por cada (rol, permiso) asignado. Por eso:
+por usuario, una fila por cada (rol, permiso) con su estado `concedido`. Por eso:
 
-- Asignar un rol a un usuario inserta una fila por cada permiso del rol.
-- Agregar/quitar permisos a un rol se propaga a los usuarios que ya lo tienen.
+- Asignar un rol a un usuario inserta una fila por cada permiso del rol, concedida.
+- **Revocar** un permiso a un usuario pone `concedido = 0` solo en su fila: el rol y
+  los demás usuarios con ese rol no cambian. **Conceder** lo vuelve a 1. Ambas son
+  idempotentes. La fila no se borra, así el usuario conserva el rol aunque se le
+  revoquen todos sus permisos.
+- Permisos efectivos (los del JWT) = filas concedidas de roles activos. Si un permiso
+  llega por dos roles, revocarlo en uno no lo quita: hay que revocarlo en ambos.
+- Reasignar roles conserva las revocaciones de los roles que se mantienen.
+- Agregar un permiso a un rol lo concede a todos sus usuarios; quitarlo borra sus filas.
+- Un administrador no puede revocarse a sí mismo SEGURIDAD_GESTIONAR.
+- Los cambios se reflejan en el **próximo login**: un JWT ya emitido conserva sus
+  permisos hasta que expira (`Jwt:ExpiraMinutos`).
 - Un rol sin permisos no se puede asignar; un rol con usuarios no se puede borrar
   (se puede desactivar), y un permiso usado por algún rol tampoco.
 

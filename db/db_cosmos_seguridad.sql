@@ -7,7 +7,8 @@
 --    usuario ──< rol_permiso_usuario >── rol_permiso >── rol
 --                                                  └── permiso
 --  Un usuario "tiene un rol" cuando posee filas en rol_permiso_usuario
---  que apuntan a los rol_permiso de ese rol.
+--  que apuntan a los rol_permiso de ese rol. Sus permisos efectivos son
+--  solo las filas con concedido = 1 (de roles activos).
 --
 --  NOTA: el usuario administrador NO se inserta aquí, porque su
 --  contraseña debe guardarse como hash BCrypt. El servicio lo crea al
@@ -75,13 +76,20 @@ CREATE TABLE rol_permiso (
 ) ENGINE = InnoDB;
 
 -- ---------------------------------------------------------------------
--- rol_permiso_usuario: asignación de (rol, permiso) a cada usuario
+-- rol_permiso_usuario: estado de cada (rol, permiso) para cada usuario
+--   Al asignar un rol se crea una fila por cada permiso del rol con
+--   concedido = 1. Un permiso puede revocarse a un usuario concreto
+--   (concedido = 0) sin tocar el rol ni a los demás usuarios.
+--   La fila no se borra al revocar: así el usuario conserva el rol
+--   aunque se le revoquen todos sus permisos.
 -- ---------------------------------------------------------------------
 CREATE TABLE rol_permiso_usuario (
     id_rol_permiso_usuario  INT AUTO_INCREMENT PRIMARY KEY,
-    id_usuario              INT      NOT NULL,
-    id_rol_permiso          INT      NOT NULL,
-    fecha_asignacion        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_usuario              INT        NOT NULL,
+    id_rol_permiso          INT        NOT NULL,
+    concedido               TINYINT(1) NOT NULL DEFAULT 1,
+    fecha_asignacion        DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_revocacion        DATETIME   NULL,
     CONSTRAINT uq_rpu UNIQUE (id_usuario, id_rol_permiso),
     CONSTRAINT fk_rpu_usuario     FOREIGN KEY (id_usuario)     REFERENCES usuario(id_usuario)         ON DELETE CASCADE,
     CONSTRAINT fk_rpu_rol_permiso FOREIGN KEY (id_rol_permiso) REFERENCES rol_permiso(id_rol_permiso) ON DELETE CASCADE

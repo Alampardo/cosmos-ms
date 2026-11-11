@@ -47,3 +47,20 @@ public class AsignarRolesDto
 {
     [Required] public List<int> IdRoles { get; set; } = new();
 }
+
+/// <summary>Estado de un permiso de uno de los roles del usuario.</summary>
+public record AccesoUsuarioDto(
+    int IdRol,
+    string Rol,
+    int IdPermiso,
+    string Permiso,
+    bool Concedido,
+    DateTime FechaAsignacion,
+    DateTime? FechaRevocacion);
+
+/// <summary>Identifica un permiso dentro de uno de los roles del usuario.</summary>
+public class AccesoRefDto
+{
+    [Required, Range(1, int.MaxValue)] public int IdRol { get; set; }
+    [Required, Range(1, int.MaxValue)] public int IdPermiso { get; set; }
+}

@@ -16,6 +16,8 @@ public interface IUsuarioRepository
     /// Sincroniza las filas de rol_permiso_usuario del usuario para que coincidan
     /// exactamente con <paramref name="idRolPermisos"/>. El usuario debe venir con
     /// sus RolPermisoUsuarios cargados (ObtenerPorIdAsync lo hace).
+    /// Las filas que se mantienen conservan su estado (un permiso revocado sigue revocado);
+    /// las nuevas entran como concedidas.
     /// </summary>
     void SincronizarAccesos(Usuario usuario, IEnumerable<int> idRolPermisos);
 

@@ -11,6 +11,12 @@ public class JwtSettings
     public int ExpiraMinutos { get; set; } = 120;
 }
 
+/// <summary>Códigos de permiso que este servicio usa directamente.</summary>
+public static class PermisosSistema
+{
+    public const string GestionarSeguridad = "SEGURIDAD_GESTIONAR";
+}
+
 /// <summary>Nombres de claims que emite el token.</summary>
 public static class CosmosClaims
 {

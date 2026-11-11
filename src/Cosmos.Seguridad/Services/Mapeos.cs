@@ -11,15 +11,23 @@ public static class Mapeos
         .Select(x => x.RolPermiso.Rol.Nombre)
         .Distinct().OrderBy(x => x).ToList();
 
-    /// <summary>Códigos de permiso que el usuario obtiene a través de sus roles activos.</summary>
+    /// <summary>
+    /// Permisos efectivos: concedidos al usuario a través de roles activos.
+    /// Si un mismo permiso llega por dos roles y solo se revocó en uno, sigue vigente.
+    /// </summary>
     public static List<string> PermisosActivos(this Usuario u) => u.RolPermisoUsuarios
-        .Where(x => x.RolPermiso.Rol.Activo)
+        .Where(x => x.Concedido && x.RolPermiso.Rol.Activo)
         .Select(x => x.RolPermiso.Permiso.Codigo)
         .Distinct().OrderBy(x => x).ToList();
 
     public static UsuarioDto ToDto(this Usuario u) => new(
         u.IdUsuario, u.Nombre, u.Apellido, u.Ci, u.Email, u.Username,
         u.Activo, u.FechaCreacion, u.UltimoAcceso, u.RolesActivos(), u.PermisosActivos());
+
+    public static AccesoUsuarioDto ToAccesoDto(this RolPermisoUsuario x) => new(
+        x.RolPermiso.IdRol, x.RolPermiso.Rol.Nombre,
+        x.RolPermiso.IdPermiso, x.RolPermiso.Permiso.Codigo,
+        x.Concedido, x.FechaAsignacion, x.FechaRevocacion);
 
     public static PermisoDto ToDto(this Permiso p) => new(p.IdPermiso, p.Codigo, p.Nombre, p.Descripcion);
 

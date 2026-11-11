@@ -39,6 +39,21 @@ public class UsuariosController(IUsuarioService service) : ControllerBase
     public async Task<ActionResult<UsuarioDto>> AsignarRoles(int id, AsignarRolesDto dto) =>
         Ok(await service.AsignarRolesAsync(id, dto));
 
+    /// <summary>Estado (concedido/revocado) de cada permiso de cada rol del usuario.</summary>
+    [HttpGet("{id:int}/accesos")]
+    public async Task<ActionResult<List<AccesoUsuarioDto>>> Accesos(int id) =>
+        Ok(await service.ListarAccesosAsync(id));
+
+    /// <summary>Revoca a este usuario un permiso de uno de sus roles (el rol y los demás usuarios no cambian).</summary>
+    [HttpPost("{id:int}/accesos/revocar")]
+    public async Task<ActionResult<List<AccesoUsuarioDto>>> Revocar(int id, AccesoRefDto dto) =>
+        Ok(await service.CambiarAccesoAsync(id, dto, conceder: false, User.IdUsuario()));
+
+    /// <summary>Vuelve a conceder a este usuario un permiso de uno de sus roles que se le había revocado.</summary>
+    [HttpPost("{id:int}/accesos/conceder")]
+    public async Task<ActionResult<List<AccesoUsuarioDto>>> Conceder(int id, AccesoRefDto dto) =>
+        Ok(await service.CambiarAccesoAsync(id, dto, conceder: true, User.IdUsuario()));
+
     /// <summary>Baja lógica: el usuario queda inactivo y ya no puede iniciar sesión.</summary>
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Desactivar(int id)

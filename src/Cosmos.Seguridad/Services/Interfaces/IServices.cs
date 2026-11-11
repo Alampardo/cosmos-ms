@@ -27,6 +27,9 @@ public interface IUsuarioService
     Task<UsuarioDto> ActualizarAsync(int id, UsuarioUpdateDto dto, int idUsuarioActual);
     Task CambiarPasswordAsync(int id, CambiarPasswordDto dto);
     Task<UsuarioDto> AsignarRolesAsync(int id, AsignarRolesDto dto);
+    Task<List<AccesoUsuarioDto>> ListarAccesosAsync(int id);
+    /// <summary>Revoca (concedido = false) o vuelve a conceder un permiso de un rol solo a este usuario.</summary>
+    Task<List<AccesoUsuarioDto>> CambiarAccesoAsync(int id, AccesoRefDto dto, bool conceder, int idUsuarioActual);
     /// <summary>Baja lógica (activo = 0).</summary>
     Task DesactivarAsync(int id, int idUsuarioActual);
 }
