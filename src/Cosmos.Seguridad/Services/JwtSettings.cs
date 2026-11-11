@@ -1,0 +1,21 @@
+namespace Cosmos.Seguridad.Services;
+
+public class JwtSettings
+{
+    public const string Seccion = "Jwt";
+
+    /// <summary>Clave simétrica HS256, mínimo 32 caracteres. El gateway usará la misma.</summary>
+    public string Key { get; set; } = null!;
+    public string Issuer { get; set; } = null!;
+    public string Audience { get; set; } = null!;
+    public int ExpiraMinutos { get; set; } = 120;
+}
+
+/// <summary>Nombres de claims que emite el token.</summary>
+public static class CosmosClaims
+{
+    public const string Username = "username";
+    public const string Nombre = "nombre";
+    public const string Rol = "role";
+    public const string Permiso = "permiso";
+}

@@ -1,0 +1,122 @@
+-- =====================================================================
+--  Flota Cosmos - Microservicio de Seguridad
+--  Base de datos: db_cosmos_seguridad
+--  Motor: MySQL 8 / MariaDB 10.4+ (XAMPP)
+--
+--  Modelo de autorización:
+--    usuario ──< rol_permiso_usuario >── rol_permiso >── rol
+--                                                  └── permiso
+--  Un usuario "tiene un rol" cuando posee filas en rol_permiso_usuario
+--  que apuntan a los rol_permiso de ese rol.
+--
+--  NOTA: el usuario administrador NO se inserta aquí, porque su
+--  contraseña debe guardarse como hash BCrypt. El servicio lo crea al
+--  arrancar si no existe ningún usuario (ver Data/DbSeeder.cs).
+-- =====================================================================
+
+DROP DATABASE IF EXISTS db_cosmos_seguridad;
+CREATE DATABASE db_cosmos_seguridad
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE db_cosmos_seguridad;
+
+-- ---------------------------------------------------------------------
+-- usuario
+-- ---------------------------------------------------------------------
+CREATE TABLE usuario (
+    id_usuario       INT AUTO_INCREMENT PRIMARY KEY,
+    nombre           VARCHAR(100)  NOT NULL,
+    apellido         VARCHAR(100)  NOT NULL,
+    ci               VARCHAR(20)   NULL,
+    email            VARCHAR(150)  NOT NULL,
+    username         VARCHAR(50)   NOT NULL,
+    password_hash    VARCHAR(100)  NOT NULL,          -- hash BCrypt (60 chars)
+    activo           TINYINT(1)    NOT NULL DEFAULT 1,
+    fecha_creacion   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ultimo_acceso    DATETIME      NULL,
+    CONSTRAINT uq_usuario_email    UNIQUE (email),
+    CONSTRAINT uq_usuario_username UNIQUE (username),
+    CONSTRAINT uq_usuario_ci       UNIQUE (ci)
+) ENGINE = InnoDB;
+
+-- ---------------------------------------------------------------------
+-- rol
+-- ---------------------------------------------------------------------
+CREATE TABLE rol (
+    id_rol        INT AUTO_INCREMENT PRIMARY KEY,
+    nombre        VARCHAR(50)   NOT NULL,
+    descripcion   VARCHAR(255)  NULL,
+    activo        TINYINT(1)    NOT NULL DEFAULT 1,
+    CONSTRAINT uq_rol_nombre UNIQUE (nombre)
+) ENGINE = InnoDB;
+
+-- ---------------------------------------------------------------------
+-- permiso
+-- ---------------------------------------------------------------------
+CREATE TABLE permiso (
+    id_permiso    INT AUTO_INCREMENT PRIMARY KEY,
+    codigo        VARCHAR(80)   NOT NULL,             -- ej. VENTAS_CREAR
+    nombre        VARCHAR(100)  NOT NULL,
+    descripcion   VARCHAR(255)  NULL,
+    CONSTRAINT uq_permiso_codigo UNIQUE (codigo)
+) ENGINE = InnoDB;
+
+-- ---------------------------------------------------------------------
+-- rol_permiso: qué permisos componen cada rol
+-- ---------------------------------------------------------------------
+CREATE TABLE rol_permiso (
+    id_rol_permiso  INT AUTO_INCREMENT PRIMARY KEY,
+    id_rol          INT NOT NULL,
+    id_permiso      INT NOT NULL,
+    CONSTRAINT uq_rol_permiso UNIQUE (id_rol, id_permiso),
+    CONSTRAINT fk_rp_rol     FOREIGN KEY (id_rol)     REFERENCES rol(id_rol)         ON DELETE CASCADE,
+    CONSTRAINT fk_rp_permiso FOREIGN KEY (id_permiso) REFERENCES permiso(id_permiso) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+-- ---------------------------------------------------------------------
+-- rol_permiso_usuario: asignación de (rol, permiso) a cada usuario
+-- ---------------------------------------------------------------------
+CREATE TABLE rol_permiso_usuario (
+    id_rol_permiso_usuario  INT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario              INT      NOT NULL,
+    id_rol_permiso          INT      NOT NULL,
+    fecha_asignacion        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_rpu UNIQUE (id_usuario, id_rol_permiso),
+    CONSTRAINT fk_rpu_usuario     FOREIGN KEY (id_usuario)     REFERENCES usuario(id_usuario)         ON DELETE CASCADE,
+    CONSTRAINT fk_rpu_rol_permiso FOREIGN KEY (id_rol_permiso) REFERENCES rol_permiso(id_rol_permiso) ON DELETE CASCADE
+) ENGINE = InnoDB;
+
+-- =====================================================================
+--  Datos iniciales
+-- =====================================================================
+INSERT INTO rol (nombre, descripcion) VALUES
+  ('ADMIN',    'Administrador del sistema'),
+  ('VENDEDOR', 'Vendedor de boletos en terminal'),
+  ('CLIENTE',  'Cliente que compra boletos en línea');
+
+INSERT INTO permiso (codigo, nombre, descripcion) VALUES
+  ('SEGURIDAD_GESTIONAR', 'Gestionar seguridad',  'CRUD de usuarios, roles y permisos'),
+  ('CATALOGO_VER',        'Ver catálogo',         'Consultar rutas, buses y horarios'),
+  ('CATALOGO_GESTIONAR',  'Gestionar catálogo',   'CRUD de rutas, buses y horarios'),
+  ('VENTAS_CREAR',        'Vender boletos',       'Registrar la venta de boletos'),
+  ('VENTAS_VER',          'Ver ventas',           'Consultar ventas realizadas'),
+  ('VENTAS_ANULAR',       'Anular ventas',        'Anular boletos vendidos'),
+  ('PAGOS_REGISTRAR',     'Registrar pagos',      'Registrar pagos de boletos'),
+  ('REPORTES_VER',        'Ver reportes',         'Consultar reportes y estadísticas');
+
+-- ADMIN: todos los permisos
+INSERT INTO rol_permiso (id_rol, id_permiso)
+SELECT r.id_rol, p.id_permiso FROM rol r CROSS JOIN permiso p WHERE r.nombre = 'ADMIN';
+
+-- VENDEDOR
+INSERT INTO rol_permiso (id_rol, id_permiso)
+SELECT r.id_rol, p.id_permiso FROM rol r JOIN permiso p
+  ON p.codigo IN ('CATALOGO_VER','VENTAS_CREAR','VENTAS_VER','PAGOS_REGISTRAR')
+WHERE r.nombre = 'VENDEDOR';
+
+-- CLIENTE
+INSERT INTO rol_permiso (id_rol, id_permiso)
+SELECT r.id_rol, p.id_permiso FROM rol r JOIN permiso p
+  ON p.codigo IN ('CATALOGO_VER','VENTAS_CREAR','PAGOS_REGISTRAR')
+WHERE r.nombre = 'CLIENTE';
