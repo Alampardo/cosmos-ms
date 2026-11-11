@@ -9,7 +9,8 @@
 --     único tipo de servicio, así que el asiento no lleva tipo ni precio.
 --   * Las FK son RESTRICT: no se puede borrar una ciudad, ruta o tipo de
 --     servicio mientras algo lo use (el servicio responde 409 antes).
---   * El plano de asientos es parte del bus: se borra junto con él.
+--   * Un bus nunca se borra: la API solo lo marca inactivo (bus.activo = 0)
+--     y conserva su plano. Ventas no lo ofrece para viajes nuevos.
 -- =====================================================================
 
 DROP DATABASE IF EXISTS db_cosmos_catalogo;

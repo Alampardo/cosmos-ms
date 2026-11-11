@@ -28,6 +28,7 @@ public class BusesController(IBusService service) : ControllerBase
     public async Task<ActionResult<BusDto>> Actualizar(int id, BusSaveDto dto) =>
         Ok(await service.ActualizarAsync(id, dto));
 
+    /// <summary>Baja lógica: marca el bus inactivo; nunca lo elimina. Se reactiva con PUT activo = true.</summary>
     [HttpDelete("{id:int}"), Authorize(Policy = Politicas.GestionarCatalogo)]
     public async Task<IActionResult> Eliminar(int id)
     {

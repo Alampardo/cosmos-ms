@@ -37,12 +37,17 @@ public class BusService(IBusRepository repo, ITipoServicioRepository tipos) : IB
     }
 
     /// <summary>
-    /// Elimina el bus y su plano. Dentro del catálogo ninguna otra tabla referencia
-    /// al bus; su uso en salidas/ventas vive en otro microservicio (ver README).
+    /// Baja SIEMPRE lógica: el bus queda inactivo (con su plano intacto) y nunca se borra.
+    /// Catálogo no pregunta a Ventas si el bus está en uso (eso crearía una dependencia
+    /// circular): Ventas deja de ofrecer buses inactivos para viajes nuevos, y los viajes
+    /// ya programados no se ven afectados porque copiaron el plano al crearse.
+    /// Se reactiva con PUT activo = true. Idempotente.
     /// </summary>
     public async Task EliminarAsync(int id)
     {
-        repo.Eliminar(await Buscar(id));
+        var bus = await Buscar(id);
+        if (!bus.Activo) return;
+        bus.Activo = false;
         await repo.GuardarCambiosAsync();
     }
 
