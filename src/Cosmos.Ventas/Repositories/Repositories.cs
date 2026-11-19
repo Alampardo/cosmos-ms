@@ -158,6 +158,9 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
         .AsSplitQuery()
         .FirstOrDefaultAsync(v => v.IdVenta == id);
 
+    public Task<Venta?> ObtenerPorReservaAsync(int idReserva) =>
+        db.Ventas.AsNoTracking().FirstOrDefaultAsync(v => v.IdReserva == idReserva);
+
     public Task<int?> ObtenerIdPorReservaAsync(int idReserva) =>
         db.Ventas.Where(v => v.IdReserva == idReserva).Select(v => (int?)v.IdVenta).FirstOrDefaultAsync();
 

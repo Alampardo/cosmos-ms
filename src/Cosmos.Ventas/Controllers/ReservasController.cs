@@ -33,12 +33,12 @@ public class ReservasController(IReservaService reservas, IConfirmacionVentaServ
     }
 
     /// <summary>
-    /// Paso 2 (confirmación directa, venta en ventanilla): emite la venta y los boletos.
-    /// Pagos usará la misma lógica (IConfirmacionVentaService) con origen PAGOS.
+    /// Paso 2 (confirmación directa, venta en ventanilla con efectivo): emite la venta y los boletos.
+    /// La venta en línea no usa este endpoint: la confirma el evento pago.confirmado de Cosmos.Pagos.
     /// </summary>
     [HttpPost("{id:int}/confirmar"), Authorize(Policy = Politicas.ConfirmarDirecto)]
     public async Task<ActionResult<VentaDto>> Confirmar(int id) =>
-        Ok(await confirmacion.ConfirmarAsync(id, OrigenConfirmacion.DIRECTA));
+        Ok(await confirmacion.ConfirmarAsync(id));
 }
 
 [ApiController]
@@ -53,7 +53,8 @@ public class VentasController(IVentaService ventas) : ControllerBase
 
     /// <summary>
     /// Anula boletos de la venta (body opcional {idBoletos}; sin él, todos) y libera sus asientos.
-    /// Solo antes de la salida del viaje. La devolución de dinero será responsabilidad de Pagos.
+    /// Solo antes de la salida del viaje. Si la venta se cobró por Pagos, publica venta.boletos-anulados
+    /// y Pagos registra la devolución de esos boletos.
     /// </summary>
     [HttpPost("{id:int}/anular"), Authorize(Policy = Politicas.Anular)]
     public async Task<ActionResult<VentaDto>> Anular(int id, [FromBody] AnularDto? dto) =>

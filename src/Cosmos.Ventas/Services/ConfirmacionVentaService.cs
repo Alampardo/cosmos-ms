@@ -1,43 +1,75 @@
 using System.Security.Cryptography;
+using Cosmos.Mensajeria;
 using Cosmos.Ventas.DTOs;
 using Cosmos.Ventas.Exceptions;
 using Cosmos.Ventas.Models;
 using Cosmos.Ventas.Repositories.Interfaces;
 using Cosmos.Ventas.Services.Interfaces;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Cosmos.Ventas.Services;
 
 /// <summary>
-/// Convierte una reserva PENDIENTE en venta con sus boletos. No depende de HTTP ni del
-/// usuario que llama, para que Pagos pueda dispararla al acreditarse el cobro.
+/// Convierte una reserva PENDIENTE en venta con sus boletos. No depende de HTTP ni del usuario que
+/// llama. La usan la confirmación directa (ventanilla) y el consumidor del evento pago.confirmado.
+///
+/// Con un pago, si la venta NO puede emitirse (reserva expirada, cancelada, ya vendida, monto
+/// distinto...) se registra el evento venta.fallida en la MISMA transacción (outbox): es la
+/// compensación del SAGA, para que Pagos devuelva el dinero.
 /// </summary>
 public class ConfirmacionVentaService(
     IReservaRepository reservas,
     IViajeRepository viajes,
     IVentaRepository ventas,
     IUnitOfWork uow,
+    IOutbox outbox,
     ILogger<ConfirmacionVentaService> logger) : IConfirmacionVentaService
 {
-    public async Task<VentaDto> ConfirmarAsync(int idReserva, OrigenConfirmacion origen)
+    public Task<VentaDto> ConfirmarAsync(int idReserva) => Confirmar(idReserva, pago: null);
+
+    public async Task<ResultadoConfirmacionPago> ConfirmarPorPagoAsync(PagoConfirmadoEvento pago)
+    {
+        try
+        {
+            return new ResultadoConfirmacionPago(await Confirmar(pago.IdReserva, pago), null);
+        }
+        catch (VentaFallidaException ex)
+        {
+            return new ResultadoConfirmacionPago(null, ex.Message);
+        }
+    }
+
+    private async Task<VentaDto> Confirmar(int idReserva, PagoConfirmadoEvento? pago)
     {
         int idVenta;
         await using (var tx = await uow.IniciarTransaccionAsync())
         {
             // Bloqueo 1: la reserva. Dos confirmaciones simultáneas de la misma reserva
-            // (doble clic, reintento de Pagos) quedan en fila aquí.
-            var reserva = await reservas.BloquearAsync(idReserva)
-                          ?? throw new NotFoundException($"No existe la reserva {idReserva}.");
+            // (doble clic, evento reentregado por RabbitMQ) quedan en fila aquí.
+            var reserva = await reservas.BloquearAsync(idReserva);
+            if (reserva is null)
+                throw await Rechazar(tx, pago, idReserva, $"No existe la reserva {idReserva}.", noExiste: true);
 
             if (reserva.Estado == EstadoReserva.CONFIRMADA)
             {
-                // Idempotente: la segunda confirmación devuelve la venta ya emitida.
-                idVenta = (await ventas.ObtenerIdPorReservaAsync(idReserva))!.Value;
-                await tx.CommitAsync();
-                return await Obtener(idVenta);
+                var existente = (await ventas.ObtenerPorReservaAsync(idReserva))!;
+                if (pago is null || existente.IdPago == pago.IdPago)
+                {
+                    // Idempotente: la misma confirmación (o el mismo evento repetido) devuelve la venta ya emitida.
+                    await tx.CommitAsync();
+                    return await Obtener(existente.IdVenta);
+                }
+                // La reserva ya se vendió con otro cobro o en ventanilla: este pago sobra y debe devolverse.
+                throw await Rechazar(tx, pago, idReserva,
+                    $"La reserva {idReserva} ya fue vendida (venta {existente.IdVenta}); el pago {pago.IdPago} no se usó.");
             }
 
             if (reserva.Estado != EstadoReserva.PENDIENTE)
-                throw new ConflictException($"La reserva {idReserva} está {reserva.Estado} y no puede confirmarse.");
+                throw await Rechazar(tx, pago, idReserva, $"La reserva {idReserva} está {reserva.Estado} y no puede confirmarse.");
+
+            if (pago is not null && pago.Monto != reserva.Total)
+                throw await Rechazar(tx, pago, idReserva,
+                    $"El monto pagado (Bs {pago.Monto:0.00}) no coincide con el total de la reserva (Bs {reserva.Total:0.00}).");
 
             var detalle = await reservas.ObtenerDetalleAsync(idReserva);
 
@@ -53,15 +85,13 @@ public class ConfirmacionVentaService(
                     a.IdReserva = null;
                 }
                 reserva.Estado = EstadoReserva.EXPIRADA;
-                await uow.GuardarCambiosAsync();
-                await tx.CommitAsync();
-                throw new ConflictException(
+                throw await Rechazar(tx, pago, idReserva,
                     $"La reserva {idReserva} expiró a las {reserva.ExpiraEn:HH:mm}; los asientos fueron liberados.");
             }
 
             var ajeno = asientos.FirstOrDefault(a => a.IdReserva != idReserva || a.Estado != EstadoAsiento.RESERVADO);
             if (ajeno is not null)
-                throw new ConflictException($"El asiento {ajeno.Numero} ya no pertenece a esta reserva.");
+                throw await Rechazar(tx, pago, idReserva, $"El asiento {ajeno.Numero} ya no pertenece a esta reserva.");
 
             var venta = new Venta
             {
@@ -72,7 +102,8 @@ public class ConfirmacionVentaService(
                 UsernameVendedor = reserva.Username,
                 Fecha = ahora,
                 Total = reserva.Total,
-                OrigenConfirmacion = origen,
+                OrigenConfirmacion = pago is null ? OrigenConfirmacion.DIRECTA : OrigenConfirmacion.PAGOS,
+                IdPago = pago?.IdPago,
                 Boletos = detalle.Select(d => new Boleto
                 {
                     Codigo = NuevoCodigo(),
@@ -97,20 +128,46 @@ public class ConfirmacionVentaService(
             idVenta = venta.IdVenta;
         }
 
-        logger.LogInformation("Reserva {IdReserva} confirmada ({Origen}): venta {IdVenta}", idReserva, origen, idVenta);
+        logger.LogInformation("Reserva {IdReserva} confirmada ({Origen}): venta {IdVenta}",
+            idReserva, pago is null ? "directa" : $"pago {pago.IdPago}", idVenta);
         return await Obtener(idVenta);
+    }
+
+    /// <summary>
+    /// Cierra la transacción guardando lo que haya cambiado (p. ej. la reserva marcada EXPIRADA) y
+    /// devuelve la excepción a lanzar. Con un pago, agrega antes venta.fallida al outbox: el COMMIT
+    /// deja juntos el estado de la reserva y el pedido de devolución.
+    /// </summary>
+    private async Task<AppException> Rechazar(IDbContextTransaction tx, PagoConfirmadoEvento? pago, int idReserva,
+                                              string motivo, bool noExiste = false)
+    {
+        if (pago is not null)
+            outbox.Agregar(Eventos.VentaFallida, new VentaFallidaEvento(idReserva, pago.IdPago, pago.Monto, motivo));
+
+        await uow.GuardarCambiosAsync();
+        await tx.CommitAsync();
+
+        if (pago is null)
+            return noExiste ? new NotFoundException(motivo) : new ConflictException(motivo);
+
+        outbox.AvisarPublicador();
+        logger.LogWarning("Pago {IdPago} acreditado pero la venta no se emitió: {Motivo} -> venta.fallida", pago.IdPago, motivo);
+        return new VentaFallidaException(motivo);
     }
 
     private async Task<VentaDto> Obtener(int idVenta) =>
         (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
 
     private static string NuevoCodigo() => "CSM-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5));
+
+    private sealed class VentaFallidaException(string message) : ConflictException(message);
 }
 
 public class VentaService(
     IVentaRepository ventas,
     IViajeRepository viajes,
     IUnitOfWork uow,
+    IOutbox outbox,
     ILogger<VentaService> logger) : IVentaService
 {
     public async Task<VentaDto> ObtenerAsync(int id, UsuarioActual usuario)
@@ -123,6 +180,7 @@ public class VentaService(
 
     public async Task<VentaDto> AnularAsync(int idVenta, AnularDto dto, UsuarioActual usuario)
     {
+        var avisar = false;
         await using (var tx = await uow.IniciarTransaccionAsync())
         {
             // Bloqueo 1: la venta (dos anulaciones simultáneas quedan en fila).
@@ -169,11 +227,23 @@ public class VentaService(
             if (boletos.All(b => b.Estado == EstadoBoleto.ANULADO))
                 venta.Estado = EstadoVenta.ANULADA;
 
+            // Venta cobrada por Pagos: se pide la devolución del importe de ESTOS boletos, en la misma
+            // transacción que la anulación. La venta de ventanilla (efectivo) se devuelve en caja.
+            if (venta.IdPago is { } idPago)
+            {
+                outbox.Agregar(Eventos.BoletosAnulados, new BoletosAnuladosEvento(
+                    venta.IdVenta, venta.IdReserva, idPago,
+                    aAnular.Select(b => new BoletoAnuladoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
+                    aAnular.Sum(b => b.Precio), usuario.Username));
+                avisar = true;
+            }
+
             await uow.GuardarCambiosAsync();
             await tx.CommitAsync();
             logger.LogInformation("Venta {IdVenta}: {N} boleto(s) anulado(s) por el usuario {Usuario}",
                 idVenta, aAnular.Count, usuario.Username);
         }
+        if (avisar) outbox.AvisarPublicador();
         return (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
     }
 }

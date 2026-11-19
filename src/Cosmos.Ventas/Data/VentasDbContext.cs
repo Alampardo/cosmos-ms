@@ -1,3 +1,4 @@
+using Cosmos.Mensajeria;
 using Cosmos.Ventas.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -140,8 +141,10 @@ public class VentasDbContext(DbContextOptions<VentasDbContext> options) : DbCont
             e.Property(x => x.Fecha).HasColumnName("fecha");
             e.Property(x => x.Total).HasColumnName("total").HasPrecision(10, 2);
             e.Property(x => x.OrigenConfirmacion).HasColumnName("origen_confirmacion");
+            e.Property(x => x.IdPago).HasColumnName("id_pago");
             e.Property(x => x.Estado).HasColumnName("estado");
             e.HasIndex(x => x.IdReserva).IsUnique();
+            e.HasIndex(x => x.IdPago).IsUnique();
             e.HasOne(x => x.Viaje).WithMany().HasForeignKey(x => x.IdViaje);
             e.HasOne(x => x.Cliente).WithMany().HasForeignKey(x => x.IdCliente);
         });
@@ -167,5 +170,7 @@ public class VentasDbContext(DbContextOptions<VentasDbContext> options) : DbCont
             e.HasOne(x => x.Pasajero).WithMany().HasForeignKey(x => x.IdPasajero);
             e.HasOne(x => x.ViajeAsiento).WithMany().HasForeignKey(x => x.IdViajeAsiento);
         });
+
+        mb.ConfigurarOutbox(); // mensaje_saliente (Cosmos.Mensajeria)
     }
 }

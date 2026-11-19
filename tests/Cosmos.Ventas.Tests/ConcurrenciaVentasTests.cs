@@ -11,7 +11,8 @@ namespace Cosmos.Ventas.Tests;
 /// <summary>
 /// Pruebas contra MySQL real (XAMPP encendido). Cada prueba programa su propio viaje.
 /// </summary>
-public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida) : IClassFixture<VentasFactory>
+[Collection(VentasCollection.Nombre)]
+public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -231,7 +232,7 @@ public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida
     //  Ayudas
     // =====================================================================
 
-    private static int _bus;
+    private static int _bus; // buses 1..499 (EventosPagoTests usa 500+)
 
     private async Task<int> ProgramarViaje(int? idBus = null)
     {

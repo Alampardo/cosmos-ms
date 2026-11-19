@@ -10,7 +10,7 @@
 // AuthenticationOptions: el gateway SOLO autentica (firma, emisor, audiencia y vencimiento del JWT,
 // esquema "Bearer" de Program.cs) y responde 401 si el token no es válido. No autoriza: los permisos
 // los sigue verificando cada microservicio. La cabecera Authorization se reenvía intacta.
-// Única ruta pública: POST /api/auth/login.
+// Rutas públicas: POST /api/auth/login, el callback de la pasarela y la pantalla de la pasarela simulada.
 {
   "Routes": [
     // ==================== Cosmos.Seguridad (localhost:5001) ====================
@@ -185,10 +185,49 @@
       "DownstreamPathTemplate": "/api/ventas/{id}", "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+
+    // ==================== Cosmos.Pagos (localhost:5004) ====================
+    {
+      "UpstreamPathTemplate": "/api/pagos",
+      "DownstreamPathTemplate": "/api/pagos", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/pagos/{id}",
+      "DownstreamPathTemplate": "/api/pagos/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/devoluciones",
+      "DownstreamPathTemplate": "/api/devoluciones", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/devoluciones/{id}",
+      "DownstreamPathTemplate": "/api/devoluciones/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    // PÚBLICA (sin JWT): la llama el servidor de la pasarela (Libélula) para avisar de un pago.
+    // No es un riesgo: Pagos no confía en el aviso, vuelve a consultar a la pasarela.
+    {
+      "UpstreamPathTemplate": "/api/pasarela/callback", "UpstreamHttpMethod": [ "Get", "Post" ],
+      "DownstreamPathTemplate": "/api/pasarela/callback", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ]
+    },
+    // PÚBLICA: pantalla de la pasarela SIMULADA (hace las veces del sitio externo de pago).
+    // Con Pasarela:Activa = Libelula responde 404.
+    {
+      "UpstreamPathTemplate": "/pasarela-simulada/{id}", "UpstreamHttpMethod": [ "Get", "Post" ],
+      "DownstreamPathTemplate": "/pasarela-simulada/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ]
     }
 
-    // ==================== PENDIENTES ====================
-    // Cosmos.Pagos    -> localhost:5004  (agregar aquí sus rutas, p. ej. /api/pagos y /api/pagos/{id})
+    // ==================== PENDIENTE ====================
     // Cosmos.Reportes -> localhost:5005  (agregar aquí sus rutas, p. ej. /api/reportes y /api/reportes/{id})
     // Copiar el par colección / {id} de cualquier recurso de arriba, cambiando la ruta y el puerto.
   ],

@@ -44,15 +44,19 @@ public class AnularDto
 
 public record PersonaResumenDto(string Documento, string Nombres, string Apellidos);
 
+/// <summary>Cliente con datos de contacto (Pagos los envía a la pasarela).</summary>
+public record ClienteResumenDto(string Documento, string Nombres, string Apellidos, string? Email, string? Telefono);
+
 public record ReservaAsientoDto(short NumeroAsiento, PersonaResumenDto Pasajero, decimal Precio);
 
+/// <summary>Cosmos.Pagos toma de aquí el monto a cobrar (Total): nunca del cliente.</summary>
 public record ReservaDto(
     int IdReserva,
     int IdViaje,
     string Origen,
     string Destino,
     DateTime FechaHoraSalida,
-    PersonaResumenDto Cliente,
+    ClienteResumenDto Cliente,
     EstadoReserva Estado,
     DateTime FechaCreacion,
     DateTime ExpiraEn,
@@ -77,6 +81,7 @@ public record VentaDto(
     PersonaResumenDto Cliente,
     string UsernameVendedor,
     OrigenConfirmacion OrigenConfirmacion,
+    int? IdPago,
     EstadoVenta Estado,
     decimal Total,
     ViajeResumenDto Viaje,

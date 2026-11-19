@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using Cosmos.Mensajeria;
+using Cosmos.Ventas.Services.Manejadores;
 using Cosmos.Ventas.Clients;
 using Cosmos.Ventas.Controllers;
 using Cosmos.Ventas.Data;
@@ -44,6 +46,12 @@ builder.Services.AddScoped<IReservaService, ReservaService>();
 builder.Services.AddScoped<IConfirmacionVentaService, ConfirmacionVentaService>();
 builder.Services.AddScoped<IVentaService, VentaService>();
 builder.Services.AddHostedService<ExpiracionReservasWorker>();
+
+// ---------- Eventos (RabbitMQ, SAGA por coreografía con Pagos) ----------
+// Publica venta.fallida / venta.boletos-anulados vía outbox; consume pago.confirmado / pago.rechazado.
+builder.Services.AddMensajeria<VentasDbContext>(builder.Configuration, "cosmos.ventas", Colas.Ventas);
+builder.Services.AddScoped<IManejadorEvento, PagoConfirmadoManejador>();
+builder.Services.AddScoped<IManejadorEvento, PagoRechazadoManejador>();
 
 // ---------- JWT emitido por Cosmos.Seguridad ----------
 var jwt = builder.Configuration.GetSection("Jwt");

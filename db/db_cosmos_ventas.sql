@@ -148,8 +148,11 @@ CREATE TABLE venta (
     fecha                DATETIME       NOT NULL,
     total                DECIMAL(10,2)  NOT NULL,
     origen_confirmacion  VARCHAR(10)    NOT NULL,    -- DIRECTA | PAGOS
+    id_pago              INT            NULL,        -- Pagos, sin FK. NULL en la venta directa (ventanilla)
     estado               VARCHAR(10)    NOT NULL DEFAULT 'CONFIRMADA',
     CONSTRAINT uq_venta_reserva UNIQUE (id_reserva),
+    CONSTRAINT uq_venta_pago UNIQUE (id_pago),       -- un pago emite a lo sumo una venta
+    CONSTRAINT ck_venta_pago CHECK ((origen_confirmacion = 'PAGOS') = (id_pago IS NOT NULL)),
     CONSTRAINT ck_venta_estado CHECK (estado IN ('CONFIRMADA', 'ANULADA')),
     CONSTRAINT ck_venta_origen CHECK (origen_confirmacion IN ('DIRECTA', 'PAGOS')),
     CONSTRAINT fk_venta_reserva FOREIGN KEY (id_reserva) REFERENCES reserva(id_reserva),
@@ -181,6 +184,25 @@ CREATE TABLE boleto (
     CONSTRAINT fk_boleto_viaje    FOREIGN KEY (id_viaje)         REFERENCES viaje(id_viaje),
     CONSTRAINT fk_boleto_asiento  FOREIGN KEY (id_viaje_asiento) REFERENCES viaje_asiento(id_viaje_asiento),
     CONSTRAINT fk_boleto_pasajero FOREIGN KEY (id_pasajero)      REFERENCES pasajero(id_pasajero)
+) ENGINE = InnoDB;
+
+-- ---------------------------------------------------------------------
+-- mensaje_saliente: outbox de eventos (patrón Transactional Outbox)
+-- Ventas publica venta.fallida y venta.boletos-anulados. El evento se
+-- inserta en la MISMA transacción que el cambio de negocio y un proceso
+-- en segundo plano lo publica en RabbitMQ (exchange cosmos.eventos).
+-- ---------------------------------------------------------------------
+CREATE TABLE mensaje_saliente (
+    id_mensaje      BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_evento       VARCHAR(36)     NOT NULL,          -- también es el MessageId de AMQP
+    tipo            VARCHAR(60)   NOT NULL,          -- clave de enrutamiento
+    contenido       LONGTEXT      NOT NULL,          -- sobre JSON completo
+    fecha_creacion  DATETIME(6)   NOT NULL,
+    fecha_envio     DATETIME(6)   NULL,              -- NULL = pendiente de publicar
+    intentos        INT           NOT NULL DEFAULT 0,
+    ultimo_error    VARCHAR(500)  NULL,
+    CONSTRAINT uq_mensaje_evento UNIQUE (id_evento),
+    INDEX ix_mensaje_pendiente (fecha_envio, id_mensaje)
 ) ENGINE = InnoDB;
 
 -- Los viajes se programan por la API (POST /api/viajes), porque copian el

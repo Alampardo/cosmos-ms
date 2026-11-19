@@ -43,6 +43,9 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         // UseSetting (y no ConfigureAppConfiguration): Program.cs lee la cadena antes de Build().
         builder.UseSetting("ConnectionStrings:Ventas", Conexion);
+        // Sin broker: los eventos quedan en mensaje_saliente y las pruebas los leen de ahí;
+        // los manejadores de pago.* se invocan directamente.
+        builder.UseSetting("RabbitMq:Habilitado", "false");
         builder.ConfigureServices(s =>
         {
             s.RemoveAll<ICatalogoClient>();
@@ -91,4 +94,11 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return Path.Combine(dir?.FullName ?? throw new FileNotFoundException("No se encontró Cosmos.sln"),
                             "db", "db_cosmos_ventas.sql");
     }
+}
+
+/// <summary>Todas las clases de prueba comparten UNA base db_cosmos_ventas_test (se crea una vez).</summary>
+[CollectionDefinition(Nombre)]
+public class VentasCollection : ICollectionFixture<VentasFactory>
+{
+    public const string Nombre = "Ventas (MySQL)";
 }

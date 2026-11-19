@@ -72,6 +72,8 @@ public class Venta
     public DateTime Fecha { get; set; }
     public decimal Total { get; set; }
     public OrigenConfirmacion OrigenConfirmacion { get; set; }
+    /// <summary>Pago (Cosmos.Pagos) que originó la venta. NULL en la venta directa de ventanilla.</summary>
+    public int? IdPago { get; set; }
     public EstadoVenta Estado { get; set; } = EstadoVenta.CONFIRMADA;
 
     public Viaje Viaje { get; set; } = null!;

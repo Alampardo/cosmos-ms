@@ -113,7 +113,8 @@ INSERT INTO permiso (codigo, nombre, descripcion) VALUES
   ('VENTAS_CREAR',        'Vender boletos',       'Reservar asientos y registrar la venta de boletos'),
   ('VENTAS_VER',          'Ver ventas',           'Consultar ventas y reservas de cualquier usuario'),
   ('VENTAS_ANULAR',       'Anular ventas',        'Anular boletos vendidos y cancelar reservas de otros usuarios'),
-  ('PAGOS_REGISTRAR',     'Registrar pagos',      'Registrar pagos de boletos'),
+  ('PAGOS_REGISTRAR',     'Registrar pagos',      'Pedir el cobro (QR) de una reserva propia y consultar sus pagos'),
+  ('PAGOS_GESTIONAR',     'Gestionar pagos',      'Ver los pagos de cualquier usuario y procesar devoluciones'),
   ('MANIFIESTO_VER',      'Ver manifiesto',       'Consultar e imprimir el manifiesto de pasajeros de una salida'),
   ('ABORDAJE_VERIFICAR',  'Verificar abordaje',   'Validar boletos y marcar a los pasajeros como abordados'),
   ('REPORTES_VER',        'Ver reportes',         'Consultar reportes y estadísticas');

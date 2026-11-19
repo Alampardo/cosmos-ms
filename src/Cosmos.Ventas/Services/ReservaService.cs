@@ -135,6 +135,24 @@ public class ReservaService(
         await tx.CommitAsync();
     }
 
+    public async Task<bool> CancelarPorPagoRechazadoAsync(int idReserva, int idPago, string motivo)
+    {
+        await using var tx = await uow.IniciarTransaccionAsync();
+        var reserva = await reservas.BloquearAsync(idReserva);
+        if (reserva is null || reserva.Estado != EstadoReserva.PENDIENTE)
+        {
+            logger.LogInformation("pago.rechazado {IdPago}: la reserva {IdReserva} ya está {Estado}; nada que hacer.",
+                idPago, idReserva, reserva?.Estado.ToString() ?? "inexistente");
+            return false;
+        }
+
+        await LiberarAsientos(reserva, EstadoReserva.CANCELADA);
+        await uow.GuardarCambiosAsync();
+        await tx.CommitAsync();
+        logger.LogInformation("Reserva {IdReserva} cancelada por pago rechazado {IdPago}: {Motivo}", idReserva, idPago, motivo);
+        return true;
+    }
+
     public async Task<int> LiberarVencidasAsync(int? idViaje = null)
     {
         await using var tx = await uow.IniciarTransaccionAsync();

@@ -1,3 +1,4 @@
+using Cosmos.Mensajeria;
 using Cosmos.Ventas.DTOs;
 using Cosmos.Ventas.Models;
 
@@ -21,16 +22,33 @@ public interface IReservaService
     Task CancelarAsync(int id, UsuarioActual usuario);
     /// <summary>Marca EXPIRADAS las reservas vencidas y libera sus asientos. Devuelve cuántas.</summary>
     Task<int> LiberarVencidasAsync(int? idViaje = null);
+    /// <summary>
+    /// Evento pago.rechazado: cancela la reserva PENDIENTE y libera sus asientos. Idempotente: si la
+    /// reserva ya no está pendiente (expirada, cancelada) no hace nada. Devuelve si la canceló.
+    /// </summary>
+    Task<bool> CancelarPorPagoRechazadoAsync(int idReserva, int idPago, string motivo);
+}
+
+/// <summary>Resultado de procesar pago.confirmado: la venta emitida, o el motivo por el que no se pudo.</summary>
+public record ResultadoConfirmacionPago(VentaDto? Venta, string? MotivoFallo)
+{
+    public bool Emitida => Venta is not null;
 }
 
 /// <summary>
-/// Paso 2, independiente de la reserva y de HTTP: hoy lo dispara el endpoint de
-/// confirmación directa; más adelante lo llamará Pagos cuando el cobro se acredite.
-/// Es idempotente: confirmar dos veces la misma reserva devuelve la misma venta.
+/// Paso 2, independiente de la reserva y de HTTP. Idempotente: confirmar dos veces la misma
+/// reserva (o recibir dos veces el mismo pago.confirmado) devuelve la misma venta, sin duplicar boletos.
 /// </summary>
 public interface IConfirmacionVentaService
 {
-    Task<VentaDto> ConfirmarAsync(int idReserva, OrigenConfirmacion origen);
+    /// <summary>Venta directa (ventanilla). Lanza 404/409 si no se puede confirmar.</summary>
+    Task<VentaDto> ConfirmarAsync(int idReserva);
+
+    /// <summary>
+    /// Venta cobrada por Pagos (evento pago.confirmado). No lanza por reglas de negocio: si no puede
+    /// emitir los boletos deja registrado venta.fallida (compensación) y devuelve el motivo.
+    /// </summary>
+    Task<ResultadoConfirmacionPago> ConfirmarPorPagoAsync(PagoConfirmadoEvento pago);
 }
 
 public interface IVentaService

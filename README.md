@@ -6,37 +6,47 @@ db/
   db_cosmos_seguridad.sql      ← esquema + roles/permisos iniciales
   db_cosmos_catalogo.sql       ← esquema + datos de prueba (rutas, horarios, tarifas, buses)
   db_cosmos_ventas.sql         ← esquema (sin datos: los viajes se programan por la API)
+  db_cosmos_pagos.sql          ← pagos, devoluciones, pasarela simulada y outbox
 src/
   Cosmos.Gateway/              ← :5000  (Ocelot: única entrada para el frontend, valida el JWT)
   Cosmos.Seguridad/            ← :5001  (MySQL, emite JWT, BCrypt)
   Cosmos.Catalogo/             ← :5002  (MySQL, valida el JWT de Seguridad)
-  Cosmos.Ventas/               ← :5003  (MySQL, consume Catálogo por HTTP)
+  Cosmos.Ventas/               ← :5003  (MySQL, consume Catálogo por HTTP y eventos de Pagos)
+  Cosmos.Pagos/                ← :5004  (MySQL, pasarela de pago, consulta el monto a Ventas)
     Controllers/  Services/(Interfaces)  Repositories/(Interfaces)
-    Models/  DTOs/  Data/  Middleware/  Exceptions/  (Ventas además: Clients/)
+    Models/  DTOs/  Data/  Middleware/  Exceptions/  (Ventas y Pagos además: Clients/)
+  Cosmos.Mensajeria/           ← librería: contratos de eventos, RabbitMQ y outbox (Ventas y Pagos)
 tests/
-  Cosmos.Ventas.Tests/         ← pruebas de concurrencia contra MySQL real
+  Cosmos.Ventas.Tests/         ← concurrencia y eventos del SAGA, contra MySQL real
+  Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y pasarela Libélula
 ```
 
 ## Levantar los servicios
 
-1. Encender MySQL en XAMPP (localhost:3306, root sin contraseña).
+1. Encender MySQL en XAMPP (localhost:3306, root sin contraseña) y **RabbitMQ**
+   (localhost:5672, `guest`/`guest`; consola web en http://localhost:15672 con el plugin
+   `rabbitmq_management`). Se instala con el instalador de rabbitmq.com (requiere Erlang) o
+   con Docker: `docker run -d -p 5672:5672 -p 15672:15672 rabbitmq:4-management`.
+   Los servicios arrancan aunque RabbitMQ no esté: los eventos esperan en el outbox.
 2. Crear las bases (cada script **borra y recrea** su base):
    ```
    C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_seguridad.sql
    C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_catalogo.sql
    C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_ventas.sql
+   C:\xampp\mysql\bin\mysql.exe -uroot < db\db_cosmos_pagos.sql
    ```
 3. Ejecutar cada uno en su terminal:
    ```
    dotnet run --project src/Cosmos.Seguridad
    dotnet run --project src/Cosmos.Catalogo
    dotnet run --project src/Cosmos.Ventas
+   dotnet run --project src/Cosmos.Pagos
    dotnet run --project src/Cosmos.Gateway
    ```
    El frontend usa **solo http://localhost:5000** (ver *Cosmos.Gateway* más abajo).
    Swagger (para desarrollo, directo a cada servicio): http://localhost:5001/swagger,
-   :5002/swagger y :5003/swagger · Salud: `/health` en cada puerto, incluido el 5000.
-4. Pruebas de concurrencia (con MySQL encendido; no necesitan los servicios levantados):
+   :5002, :5003 y :5004 · Salud: `/health` en cada puerto, incluido el 5000.
+4. Pruebas (con MySQL encendido; no necesitan los servicios levantados ni RabbitMQ):
    ```
    dotnet test
    ```
@@ -58,17 +68,19 @@ nunca habla directamente con los microservicios.
 | /api/auth, /api/usuarios, /api/roles, /api/permisos | Seguridad :5001 |
 | /api/departamentos, /api/ciudades, /api/rutas, /api/horarios, /api/tipos-servicio, /api/tarifas, /api/buses | Catálogo :5002 |
 | /api/viajes, /api/reservas, /api/ventas | Ventas :5003 |
-| (pendiente) Pagos | :5004 |
+| /api/pagos, /api/devoluciones | Pagos :5004 |
+| /api/pasarela/callback, /pasarela-simulada/{id} (**públicas**, sin JWT) | Pagos :5004 |
 | (pendiente) Reportes | :5005 |
 
 - **Rutas** (`ocelot.json`): dos por recurso, `/api/<recurso>` (colección) y
   `/api/<recurso>/{id}` (elemento). Como `{id}` es el último segmento, también
   cubre las subrutas (`/api/buses/3/plano`, `/api/reservas/7/confirmar`…). El
   query string se reenvía. Al final del archivo hay un comentario que indica
-  dónde agregar Pagos y Reportes.
+  dónde agregar Reportes.
 - **Autenticación, no autorización.** El gateway valida firma, emisor, audiencia
   y vencimiento del JWT (misma `Jwt:Key` que Seguridad) y responde **401** si el
-  token falta, es inválido o está vencido. Única ruta pública: `POST /api/auth/login`.
+  token falta, es inválido o está vencido. Rutas públicas: `POST /api/auth/login`, el
+  callback de la pasarela (lo llama un servidor externo) y la pantalla de la pasarela simulada.
   Los permisos los sigue verificando cada microservicio (un VENDEDOR con token
   válido recibe 403 de Ventas al programar un viaje), así un servicio queda
   protegido aunque se le llame sin pasar por el gateway.
@@ -107,7 +119,7 @@ nunca habla directamente con los microservicios.
 
 | Rol | Actor | Permisos |
 |---|---|---|
-| ADMIN | Administrador | todos |
+| ADMIN | Administrador | todos (incluye PAGOS_GESTIONAR: pagos ajenos y devoluciones) |
 | VENDEDOR | Encargado de Venta | CATALOGO_VER, VENTAS_CREAR, VENTAS_VER, PAGOS_REGISTRAR |
 | DESPACHADOR | Encargado de Despachar | CATALOGO_VER, MANIFIESTO_VER, ABORDAJE_VERIFICAR |
 | PASAJERO | Pasajero | CATALOGO_VER, VENTAS_CREAR, PAGOS_REGISTRAR |
@@ -224,8 +236,10 @@ cancelar reservas ajenas. En los datos iniciales solo ADMIN tiene `VIAJES_PROGRA
 **Anulación:** solo antes de la salida del viaje. Bloquea la venta y luego los asientos
 (`FOR UPDATE`), pasa los boletos a ANULADO (con fecha y usuario) y devuelve sus asientos a LIBRE.
 La venta queda ANULADA cuando ya no le quedan boletos vigentes. El boleto anulado sale del índice
-único (su `numero_vigente` pasa a NULL), así que el asiento puede volver a venderse. La devolución
-del dinero será responsabilidad de Pagos.
+único (su `numero_vigente` pasa a NULL), así que el asiento puede volver a venderse. Si la venta se
+cobró por Pagos (`venta.id_pago`), en la misma transacción se publica `venta.boletos-anulados` y
+Pagos registra la devolución de esos boletos (ver *SAGA*). La venta de ventanilla se devuelve en
+caja y no genera evento.
 
 ## Relación con Catálogo
 
@@ -245,11 +259,15 @@ reenviando el JWT del usuario. Si Catálogo no responde, Ventas devuelve 503.
 1. **Reservar** (`POST /api/reservas`): bloquea los asientos 15 minutos (`Reservas:MinutosExpiracion`).
    El cliente (quien compra) y los pasajeros (quienes viajan) pueden ser personas distintas.
    Un pasajero no puede tener dos asientos en el mismo viaje.
-2. **Confirmar** (`IConfirmacionVentaService.ConfirmarAsync`): crea la venta y un boleto por asiento.
-   Es independiente de HTTP: hoy la llama `POST /api/reservas/{id}/confirmar` (origen `DIRECTA`,
-   venta en ventanilla) y más adelante la llamará Pagos (origen `PAGOS`). Es **idempotente**:
-   confirmar dos veces la misma reserva devuelve la misma venta, así un reintento de Pagos no
-   duplica boletos. Un PASAJERO no puede usar la confirmación directa (debe pasar por Pagos).
+2. **Confirmar** (`IConfirmacionVentaService`): crea la venta y un boleto por asiento. Es
+   independiente de HTTP y tiene dos entradas sobre la misma lógica:
+   - `ConfirmarAsync`: `POST /api/reservas/{id}/confirmar`, venta en ventanilla (origen `DIRECTA`).
+     Un PASAJERO no puede usarla: debe pagar por Pagos.
+   - `ConfirmarPorPagoAsync`: la llama el consumidor de `pago.confirmado` (origen `PAGOS`, guarda
+     `venta.id_pago`). Si la venta ya no puede emitirse, registra `venta.fallida` (ver *SAGA*).
+
+   Es **idempotente**: confirmar dos veces la misma reserva, o recibir dos veces el mismo
+   `pago.confirmado`, devuelve la misma venta sin duplicar boletos.
 
 ## Control de concurrencia
 
@@ -290,3 +308,184 @@ Levantan Ventas en memoria (WebApplicationFactory) contra MySQL real, en la base
 - Bus dado de baja en Catálogo → no se aceptan viajes nuevos con él; sus viajes ya programados siguen vendiendo.
 
 Si se quita el `FOR UPDATE`, la primera prueba falla: dos vendedores obtienen el mismo asiento.
+
+Eventos del SAGA (`EventosPagoTests`; los manejadores se invocan igual que desde el consumidor):
+
+- `pago.confirmado` emite la venta (origen PAGOS); el mismo evento tres veces → 1 venta, sin boletos de más.
+- 10 entregas simultáneas del mismo `pago.confirmado` → una sola venta.
+- `pago.confirmado` de una reserva expirada → sin venta, reserva EXPIRADA, asientos libres y `venta.fallida` en el outbox.
+- Monto distinto del total, o reserva ya vendida en ventanilla → `venta.fallida` (se devuelve el pago sobrante).
+- `pago.rechazado` → reserva CANCELADA y asientos libres; repetido, no falla.
+- Anular boletos de una venta pagada → `venta.boletos-anulados` con su importe; la venta de ventanilla no publica nada.
+
+---
+
+# Cosmos.Pagos (:5004)
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| POST | /api/pagos `{idReserva}` | PAGOS_REGISTRAR. Devuelve el QR (201); si la reserva ya tenía un cobro pendiente, ese mismo (200) |
+| GET | /api/pagos/{id} | dueño o PAGOS_GESTIONAR. Consulta periódica del frontend: si el pago todavía espera, verifica con la pasarela |
+| GET | /api/pagos?idReserva=&estado= | los propios; con PAGOS_GESTIONAR, todos |
+| GET | /api/devoluciones?estado=&idPago=, /api/devoluciones/{id} | PAGOS_GESTIONAR |
+| POST | /api/devoluciones/{id}/procesar | PAGOS_GESTIONAR (el dinero ya se reintegró) |
+| GET/POST | /api/pasarela/callback?transaction_id=&identificador= | **público**: aviso de la pasarela |
+| GET/POST | /pasarela-simulada/{idTransaccion}, .../pagar, .../rechazar | **público**: pantalla de la pasarela simulada |
+
+**Estados del pago:**
+
+| Estado | Significado | Evento |
+|---|---|---|
+| PENDIENTE | esperando que se pague el QR | — |
+| CONFIRMADO | la pasarela acreditó el monto cobrado | `pago.confirmado` |
+| RECHAZADO | la pasarela lo rechazó, o acreditó otro monto | `pago.rechazado` |
+| VENCIDO | la reserva expiró sin pago (todavía puede acreditarse tarde) | — (Ventas libera sola) |
+| DEVUELTO | se registraron devoluciones por todo lo acreditado | — |
+| ERROR | no se pudo generar el cobro; se puede volver a pedir | — |
+
+## La pasarela
+
+`IPasarelaPago` tiene dos operaciones: **generar un cobro** y **verificar su estado**. La activa se
+elige con `Pasarela:Activa`; controladores y servicios solo conocen la interfaz.
+
+- **`PasarelaSimulada`** (activa). Guarda sus transacciones en `pasarela_simulada_transaccion`, como lo
+  haría una pasarela externa de su lado, y genera un **QR real** (QRCoder, PNG) que contiene la URL de
+  pago, la referencia y el monto. Su pantalla (`/pasarela-simulada/{id}`, a través del gateway) permite
+  marcar el pago como **exitoso** (opcionalmente por otro monto) o **rechazado**. Al hacerlo avisa al
+  callback igual que Libélula.
+- **`PasarelaLibelula`** (estructura lista, inactiva). Hace `POST https://api.libelula.bo/rest/deuda/registrar`
+  con `appkey`, `identificador`, `callback_url`, `url_retorno`, `moneda: "BOB"`, los datos del cliente y
+  `lineas_detalle_deuda`, una línea por boleto con `concepto`, `cantidad`, `costo_unitario` y
+  `descuento_unitario`. De la respuesta lee `url_pasarela_pagos`, `id_transaccion`, `codigo_recaudacion`
+  y `qr_simple_url`. Libélula avisa al `callback_url` con `transaction_id` e `identificador` en la query.
+  Se activa con `Pasarela:Activa = "Libelula"` y `Pasarela:Libelula:AppKey`, hoy vacía; sin ella el
+  servicio no arranca.
+  **Pendiente:** la especificación no incluye cómo consultar el estado de una deuda. La ruta
+  `Pasarela:Libelula:RutaConsultar` y los campos que se leen son supuestos: hay que confirmarlos con la
+  documentación de Libélula antes de activarla.
+
+## Seguridad del cobro
+
+- **El monto nunca viene del cliente.** El body es solo `{idReserva}`; un campo `monto` se ignora.
+  Pagos pide la reserva a Ventas (`GET /api/reservas/{id}`) con HttpClientFactory, **reenviando el JWT**
+  del usuario, así Ventas solo la entrega a su dueño o a quien tenga VENTAS_VER. Se cobra su `total`.
+  Además se comprueba que la reserva esté PENDIENTE, que no venza en menos de 30 s y que la suma de las
+  líneas coincida con el total.
+- **No se confía en el aviso de pago.** El callback es público y cualquiera podría llamarlo. Solo sirve
+  para identificar el pago: Pagos vuelve a preguntar a la pasarela si la transacción está acreditada y
+  **por qué monto**. Si el monto acreditado no es el cobrado, el pago queda RECHAZADO y se registra la
+  devolución de lo que haya entrado (`MONTO_INCORRECTO`).
+- **Un pago, un evento.** El aviso y la consulta periódica pueden llegar a la vez. La verificación
+  bloquea el pago (`SELECT ... FOR UPDATE`) y solo el primero cambia el estado y publica.
+- **Un cobro por reserva.** `UNIQUE(reserva_activa)` sobre una columna generada, igual que en los
+  boletos de Ventas: dos pedidos simultáneos de la misma reserva producen un solo pago y un solo QR.
+
+## Pruebas (`tests/Cosmos.Pagos.Tests`)
+
+Contra MySQL real (`db_cosmos_pagos_test`) y con la pasarela simulada real; Ventas se reemplaza por un
+doble. El aviso que manda la pantalla simulada entra al mismo servidor de pruebas.
+
+- El cliente manda `monto: 1` → se cobra el total que informa Ventas.
+- Reserva ajena → 403; confirmada o vencida → 409; inexistente → 404; sin token → 401.
+- 10 pedidos de cobro simultáneos de la misma reserva → 1 pago y 1 transacción en la pasarela.
+- Aviso falso, con `transaction_id` inventado → el pago sigue PENDIENTE y no se publica nada.
+- Pago exitoso + 10 avisos y consultas simultáneos → CONFIRMADO y **un solo** `pago.confirmado`.
+- Rechazo → `pago.rechazado`. Monto acreditado distinto → RECHAZADO + devolución `MONTO_INCORRECTO`.
+- Pago tardío: VENCIDO → se paga igual → CONFIRMADO → `venta.fallida` dos veces → **una** devolución, pago DEVUELTO.
+- Anulaciones parciales → devoluciones parciales, idempotentes y que no superan lo acreditado.
+- El publicador puede leer el outbox con EF.
+- `PasarelaLibelula` con un HTTP falso: el JSON enviado respeta el contrato y la respuesta se interpreta bien.
+
+---
+
+# SAGA por coreografía (Ventas ↔ Pagos)
+
+## El problema
+
+Ventas y Pagos tienen bases separadas y no pueden compartir una transacción. "Emitir los boletos solo
+si el pago se acredita, y liberar los asientos si no" es una transacción distribuida. Se resuelve con
+un **SAGA por coreografía**: cada servicio hace su transacción local y publica un evento, y el otro
+reacciona. No hay orquestador central. Cuando un paso posterior no puede completarse, se ejecuta una
+**transacción compensatoria** (la devolución) en lugar de deshacer lo anterior.
+
+## Topología en RabbitMQ
+
+```
+                         exchange topic "cosmos.eventos" (durable)
+ Pagos  ── pago.confirmado ─────────┐
+        ── pago.rechazado ──────────┼──► cola "ventas.eventos-pagos" (durable) ──► Ventas
+                                    │
+ Ventas ── venta.fallida ───────────┼──► cola "pagos.eventos-ventas" (durable) ──► Pagos
+        ── venta.boletos-anulados ──┘
+
+ Mensaje que falla 3 veces ──► exchange "cosmos.eventos.dlx" ──► <cola>.dlq (mensajes muertos)
+```
+
+| Evento | Publica | Consume | Datos | Efecto |
+|---|---|---|---|---|
+| `pago.confirmado` | Pagos | Ventas | idReserva, idPago, monto | Emite la venta y los boletos |
+| `pago.rechazado` | Pagos | Ventas | idReserva, idPago, motivo | Cancela la reserva y libera los asientos |
+| `venta.fallida` | Ventas | Pagos | idReserva, idPago, monto, motivo | **Compensación**: devolución de todo el pago |
+| `venta.boletos-anulados` | Ventas | Pagos | idVenta, idPago, boletos, montoDevolver | Devolución del importe de esos boletos |
+
+Cada mensaje es un sobre JSON `{idEvento, tipo, fecha, origen, datos}`. `idEvento` viaja también como
+`MessageId` de AMQP, y los mensajes son persistentes. Los contratos y la topología están en
+`src/Cosmos.Mensajeria`, que comparten ambos servicios. **Cada servicio declara la topología completa
+al conectarse**, así que un evento publicado antes de que arranque el otro servicio igual queda en su cola.
+
+## Flujo completo
+
+```
+Frontend          Gateway :5000      Ventas :5003                Pagos :5004               Pasarela
+ │ POST /api/reservas ───────────► reserva PENDIENTE (asientos RESERVADOS 15 min)
+ │ POST /api/pagos {idReserva} ─────────────────────────────► GET /api/reservas/{id} (monto)
+ │                                                            pago PENDIENTE ──── generar cobro ──►│
+ │ ◄──────────────────────────────────────────────── QR ───── │                                    │
+ │ GET /api/pagos/{id} cada pocos segundos ─────────────────► verificar estado ───────────────────►│
+ │                                                            │                  el cliente paga ──│
+ │                                                            │ ◄──── aviso (callback público) ────│
+ │                                                            │ verificar ────────────────────────►│ "pagado, Bs 240"
+ │                                                            CONFIRMADO + outbox
+ │                                 consume pago.confirmado ◄─ publica pago.confirmado
+ │                                 venta + boletos (idempotente)
+ │ GET /api/pagos/{id} → CONFIRMADO;  GET /api/reservas/{id} → CONFIRMADA + idVenta → boletos
+```
+
+1. **Reserva**: el pasajero reserva en Ventas; los asientos quedan RESERVADOS 15 minutos.
+2. **Cobro**: pide el cobro a Pagos, que consulta el monto a Ventas, registra el pago y devuelve el QR.
+3. **Consulta periódica**: el frontend llama a `GET /api/pagos/{id}`. Mientras el pago esté pendiente,
+   Pagos verifica con la pasarela, por si el aviso se perdiera.
+4. **Acreditación**: con el aviso o con la consulta, Pagos verifica con la pasarela, pasa el pago a
+   CONFIRMADO y publica `pago.confirmado`. Ventas lo consume y emite la venta y los boletos.
+5. **Rechazo o vencimiento**: si la pasarela rechaza, `pago.rechazado` hace que Ventas cancele la reserva
+   y libere los asientos. Si nadie paga, la reserva expira en Ventas por su proceso propio, sin evento,
+   y los asientos quedan libres; el pago pasa a VENCIDO.
+
+## La compensación
+
+- **Pago que llega tarde.** El cliente paga el QR cuando la reserva ya expiró. El dinero entró, así que
+  Pagos confirma y publica `pago.confirmado`: decidir si todavía se puede vender le corresponde a Ventas.
+  Ventas encuentra la reserva EXPIRADA (o cancelada, ya vendida por otro medio, o con otro monto), no
+  emite y publica **`venta.fallida`** en la misma transacción. Pagos la consume y registra una
+  **devolución** por todo lo acreditado: el pago queda DEVUELTO y la devolución, PENDIENTE de procesar.
+- **Anulación de un boleto pagado.** Ventas anula y publica `venta.boletos-anulados` en la misma
+  transacción. Pagos registra la devolución de esos boletos (parcial); cuando se devolvió todo, el pago
+  queda DEVUELTO.
+
+## Garantías
+
+- **Transactional Outbox.** La lógica de negocio nunca publica directo a RabbitMQ. El evento se inserta
+  en `mensaje_saliente` en la **misma transacción** que el cambio (pago confirmado, venta fallida,
+  anulación). Un proceso en segundo plano (`PublicadorOutbox`) lo publica con *publisher confirms* y lo
+  marca enviado. Si la transacción se revierte, el evento no existe. Si se confirma, se publicará aunque
+  RabbitMQ esté caído en ese momento (reintenta cada 5 s).
+- **Al menos una vez, con consumidores idempotentes.** Si el proceso muere entre publicar y marcar, el
+  evento sale dos veces. El consumidor confirma (*ack*) recién después de procesar, así que un mensaje
+  también puede reentregarse. Por eso cada consumidor es idempotente por claves de negocio:
+  - la confirmación, por reserva (`venta.id_reserva` y `venta.id_pago` son UNIQUE);
+  - la cancelación, solo si la reserva sigue PENDIENTE;
+  - la devolución, por `devolucion.clave` UNIQUE (`VENTA_FALLIDA:<idPago>`, `BOLETOS_ANULADOS:<ids>`).
+- **Mensajes que no se pueden procesar.** Tras 3 intentos con espera creciente, el mensaje va a
+  `<cola>.dlq` en lugar de bloquear la cola. Un mensaje ilegible va directo.
+- **Tope de devoluciones.** Nunca se devuelve más de lo acreditado: el pago se bloquea al registrar cada
+  devolución.

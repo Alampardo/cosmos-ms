@@ -20,13 +20,14 @@ public static class Mapeos
 
     public static ReservaDto ToDto(this Reserva r, int? idVenta) => new(
         r.IdReserva, r.IdViaje, r.Viaje.Origen, r.Viaje.Destino, r.Viaje.FechaHoraSalida,
-        r.Cliente.Resumen(), r.Estado, r.FechaCreacion, r.ExpiraEn, r.Total, idVenta,
+        new ClienteResumenDto(r.Cliente.Documento, r.Cliente.Nombres, r.Cliente.Apellidos, r.Cliente.Email, r.Cliente.Telefono),
+        r.Estado, r.FechaCreacion, r.ExpiraEn, r.Total, idVenta,
         r.Detalle.OrderBy(d => d.NumeroAsiento)
                  .Select(d => new ReservaAsientoDto(d.NumeroAsiento, d.Pasajero.Resumen(), d.Precio)).ToList());
 
     public static VentaDto ToDto(this Venta v) => new(
         v.IdVenta, v.IdReserva, v.Fecha, v.Cliente.Resumen(), v.UsernameVendedor, v.OrigenConfirmacion,
-        v.Estado, v.Total,
+        v.IdPago, v.Estado, v.Total,
         new ViajeResumenDto(v.Viaje.IdViaje, v.Viaje.Origen, v.Viaje.Destino, v.Viaje.FechaHoraSalida,
                             v.Viaje.FechaHoraLlegada, v.Viaje.TipoServicio, v.Viaje.BusNumeroInterno, v.Viaje.BusPlaca),
         v.Boletos.OrderBy(b => b.NumeroAsiento)
