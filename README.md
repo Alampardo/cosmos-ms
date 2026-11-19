@@ -16,6 +16,7 @@ src/
     Controllers/  Services/(Interfaces)  Repositories/(Interfaces)
     Models/  DTOs/  Data/  Middleware/  Exceptions/  (Ventas y Pagos además: Clients/)
   Cosmos.Mensajeria/           ← librería: contratos de eventos, RabbitMQ y outbox (Ventas y Pagos)
+frontend/                      ← Angular 19 (:4200), habla SOLO con el gateway :5000
 tests/
   Cosmos.Ventas.Tests/         ← concurrencia y eventos del SAGA, contra MySQL real
   Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y pasarela Libélula
@@ -46,7 +47,12 @@ tests/
    El frontend usa **solo http://localhost:5000** (ver *Cosmos.Gateway* más abajo).
    Swagger (para desarrollo, directo a cada servicio): http://localhost:5001/swagger,
    :5002, :5003 y :5004 · Salud: `/health` en cada puerto, incluido el 5000.
-4. Pruebas (con MySQL encendido; no necesitan los servicios levantados ni RabbitMQ):
+4. Frontend (Node 20+; la primera vez `npm install`):
+   ```
+   cd frontend
+   npm start          # http://localhost:4200
+   ```
+5. Pruebas (con MySQL encendido; no necesitan los servicios levantados ni RabbitMQ):
    ```
    dotnet test
    ```
@@ -55,6 +61,48 @@ Al arrancar Seguridad, si la tabla `usuario` está vacía se crea el admin
 (`admin` / `Admin123*`, configurable en `appsettings.json` → `SeedAdmin`).
 Obtenga un token con `POST :5000/api/auth/login` y envíelo como
 `Authorization: Bearer <token>` en el resto de las llamadas al 5000.
+
+---
+
+# Frontend (Angular 19, `frontend/`)
+
+Primera etapa: administración. La venta con plano de asientos y el pago con QR vienen después.
+
+- **Solo el gateway.** La única dirección del backend es `API_URL` en
+  `src/environments/environment.ts` (`http://localhost:5000`). Ningún componente arma URLs: los
+  servicios usan `api('/api/...')`.
+- **Sesión.** El login (`POST /api/auth/login`) guarda el JWT en `localStorage`. Un interceptor lo
+  agrega a cada petición al gateway; si llega un **401** (token vencido o alterado) cierra la sesión
+  y vuelve al login con el aviso "Su sesión expiró". La sesión también se cierra sola cuando vence el
+  token. Un 403 no cierra la sesión: se muestra el mensaje.
+- **Menú y guards por permiso, nunca por rol.** Cada pantalla se declara una vez en `app.routes.ts`
+  con el permiso que exige (`data.permiso`) y cómo aparece en el menú (`data.menu`). El menú lateral
+  filtra esa lista con el claim `permiso` del token, y `permisoGuard` usa el mismo dato: una opción
+  oculta tampoco se abre escribiendo la URL (va a `/sin-acceso`). Si a un usuario le conceden
+  CATALOGO_GESTIONAR, ve Catálogo aunque su rol se llame VENDEDOR. El backend vuelve a verificar
+  cada permiso: el menú es comodidad, no seguridad.
+- **Un servicio por recurso** (`core/services`): `CiudadesService`, `RutasService`, `BusesService`,
+  `UsuariosService`… heredan el CRUD tipado de `RecursoApi<T, TCrear, TActualizar>` y agregan sus
+  operaciones (plano del bus, roles del usuario, conceder / revocar accesos). Los componentes no usan
+  HttpClient.
+- **Errores del backend.** `mensajeDeError` muestra el `detail` que escribió el servicio (p. ej.
+  "El tipo de servicio 'NORMAL' está en uso (1 bus(es), 18 tarifa(s))."), o los errores de
+  validación por campo. Sin conexión: "No se pudo conectar con el servidor…".
+- **Pantallas.** Catálogo: ciudades, rutas, horarios, tarifas, tipos de servicio, buses y editor del
+  plano de asientos (grilla por piso, plantillas 2+2 / 2+1, renumerar, aviso de números repetidos).
+  Seguridad: usuarios (con cambio de contraseña y roles), roles (con sus permisos), permisos, y la
+  pantalla de **permisos sueltos** de un usuario (conceder / revocar en `rol_permiso_usuario`).
+  Los listados tienen búsqueda (sin distinguir tildes) y paginación del lado del cliente, porque los
+  endpoints devuelven la colección completa. Los formularios validan antes de enviar.
+- **Diseño propio** (`src/styles.scss`, sin librerías de UI). En pantallas angostas el menú pasa a
+  panel deslizable y las tablas se muestran como tarjetas.
+
+Prueba en navegador (Edge sin ventana, contra el backend real): 33 pasos, entre ellos login fallido
+con el mensaje del backend, redirección a la URL pedida, menú del ADMIN, búsqueda y paginación,
+validaciones, errores 409 del backend, alta de bus y de su plano, un usuario con rol CATALOGADOR que
+ve solo Catálogo, la revocación de su permiso (deja de ver Catálogo y la URL lo manda a
+`/sin-acceso`), un token con la firma alterada que termina en el login, la vista de celular sin
+scroll horizontal, y que el navegador solo contacta `localhost:4200` y `localhost:5000`.
 
 ---
 

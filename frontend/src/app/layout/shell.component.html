@@ -1,0 +1,55 @@
+<div class="shell" [class.shell--abierto]="abierto()">
+  <aside class="lateral" id="menu-lateral" aria-label="Menú principal">
+    <a class="marca" routerLink="/">
+      <span class="marca__logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="6" /><ellipse cx="16" cy="16" rx="14" ry="5.5" transform="rotate(-24 16 16)" /></svg>
+      </span>
+      <span class="marca__texto"><strong>Flota Cosmos</strong><small>Administración</small></span>
+    </a>
+
+    <nav class="menu">
+      @for (s of secciones(); track s.titulo) {
+        <p class="menu__seccion">{{ s.titulo }}</p>
+        <ul>
+          @for (o of s.opciones; track o.ruta) {
+            <li>
+              <a [routerLink]="o.ruta" routerLinkActive="activo" [routerLinkActiveOptions]="{ exact: o.ruta === '/' }">
+                <app-icono [nombre]="o.icono" />
+                <span>{{ o.etiqueta }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </nav>
+
+    <div class="lateral__pie">
+      <span class="avatar" aria-hidden="true">{{ iniciales() }}</span>
+      <span class="lateral__usuario">
+        <strong>{{ auth.usuario()?.nombre }}</strong>
+        <small>{{ auth.usuario()?.roles?.join(' · ') }}</small>
+      </span>
+    </div>
+  </aside>
+
+  <div class="velo-menu" (click)="abierto.set(false)" aria-hidden="true"></div>
+
+  <div class="principal">
+    <header class="superior">
+      <button type="button" class="btn btn--icono superior__menu" (click)="abierto.set(!abierto())"
+              [attr.aria-expanded]="abierto()" aria-controls="menu-lateral" aria-label="Abrir menú">
+        <app-icono nombre="menu" />
+      </button>
+      <span class="superior__titulo">Flota Cosmos</span>
+      <span class="superior__espacio"></span>
+      <span class="superior__usuario">{{ auth.usuario()?.username }}</span>
+      <button type="button" class="btn btn--fantasma btn--sm" (click)="auth.cerrarSesion()">
+        <app-icono nombre="salir" /> <span class="superior__salir">Cerrar sesión</span>
+      </button>
+    </header>
+
+    <main class="contenido">
+      <router-outlet />
+    </main>
+  </div>
+</div>
