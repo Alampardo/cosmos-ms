@@ -537,3 +537,53 @@ Frontend          Gateway :5000      Ventas :5003                Pagos :5004    
   `<cola>.dlq` en lugar de bloquear la cola. Un mensaje ilegible va directo.
 - **Tope de devoluciones.** Nunca se devuelve más de lo acreditado: el pago se bloquea al registrar cada
   devolución.
+
+## Prueba de punta a punta
+
+Con los cinco procesos levantados (Seguridad, Catálogo, Ventas, Pagos y Gateway), RabbitMQ 4.4.0
+(Erlang/OTP 28) y MySQL. Todas las llamadas entran por el gateway (:5000). Para no esperar 15 minutos,
+Ventas se arrancó con reservas de 1 minuto (`Reservas__MinutosExpiracion=1`,
+`Reservas__IntervaloLimpiezaSegundos=5`). Una pasajera reserva y paga con la pasarela simulada.
+
+**Topología.** Al conectarse, los servicios declararon el exchange `cosmos.eventos` (topic, durable),
+las colas `ventas.eventos-pagos` y `pagos.eventos-ventas` (durables, un consumidor cada una), sus
+`.dlq` y los cuatro enlaces de la tabla de eventos.
+
+**Escenario 1: pago exitoso que emite los boletos.**
+1. Reserva de los asientos 1 y 2, Bs 240.
+2. `POST /api/pagos` con `{idReserva, monto: 1}` → 201, pago de **Bs 240** (el monto lo dicta Ventas) y QR.
+3. Pedir el cobro otra vez → 200, el mismo pago y el mismo QR.
+4. Un aviso falso al callback público, con un `transaction_id` inventado → el pago sigue PENDIENTE.
+5. El cliente paga en la pantalla de la pasarela → la pasarela avisa al callback.
+6. La consulta periódica muestra CONFIRMADO, acreditado Bs 240.
+7. Ventas consume `pago.confirmado` y emite la venta en **0,6 s**: reserva CONFIRMADA, venta de
+   origen PAGOS con 2 boletos de Bs 120.
+
+**Escenario 2: pago rechazado que libera los asientos.**
+1. Reserva de los asientos 3 y 4: quedan 38 libres.
+2. El banco rechaza en la pasarela → pago RECHAZADO.
+3. Ventas consume `pago.rechazado` → reserva CANCELADA y **vuelven a quedar 40 libres**.
+4. Pagar ese cobro después no cambia nada: la pasarela ya lo cerró.
+
+**Escenario 3: pago que llega tarde y genera la devolución.**
+1. Reserva de los asientos 5 y 6 y pedido de cobro, sin pagar.
+2. A los 62 s Ventas expira la reserva y libera los asientos; el pago pasa a VENCIDO.
+3. El cliente paga el QR tarde. Pagos lo confirma y publica `pago.confirmado`.
+4. Ventas no puede emitir ("La reserva 3 está EXPIRADA y no puede confirmarse.") y publica `venta.fallida`.
+5. Pagos registra la **devolución de Bs 240** (`VENTA_FALLIDA`, PENDIENTE) y el pago queda **DEVUELTO**.
+   Toda la cadena tarda 0,6 s. La reserva no tiene venta.
+
+**Anulación de un boleto pagado.**
+1. El ADMIN anula uno de los dos boletos del escenario 1.
+2. Ventas publica `venta.boletos-anulados`. En 0,1 s Pagos registra la devolución de **Bs 120**
+   (`BOLETOS_ANULADOS`): el pago queda CONFIRMADO con Bs 120 devueltos de 240.
+3. La pasajera no puede ver devoluciones (403); el ADMIN la marca PROCESADA.
+
+**Entrega duplicada.** Se publicó a mano en `cosmos.eventos`, desde el panel de RabbitMQ, un segundo
+`pago.confirmado` del pago 1 con otro `idEvento`. Ventas lo procesó sin cambios: la misma venta, los
+mismos 2 boletos y ningún `venta.fallida`.
+
+**Estado final.**
+- Las cuatro colas, incluidas las `.dlq`, quedaron con 0 mensajes.
+- `mensaje_saliente` no tiene eventos pendientes en ninguna de las dos bases.
+- Pagos tiene exactamente dos devoluciones: `VENTA_FALLIDA:3` y `BOLETOS_ANULADOS:1`.
