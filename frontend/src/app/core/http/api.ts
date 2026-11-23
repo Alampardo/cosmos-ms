@@ -7,9 +7,9 @@ export const api = (ruta: string): string => `${API_URL}${ruta}`;
 export type Filtros = Record<string, string | number | boolean | null | undefined>;
 
 /** Query string sin los filtros vacíos. */
-export function parametros(filtros?: Filtros): HttpParams {
+export function parametros(filtros?: Filtros | object): HttpParams {
   let p = new HttpParams();
-  for (const [k, v] of Object.entries(filtros ?? {}))
+  for (const [k, v] of Object.entries(filtros ?? {}) as [string, unknown][])
     if (v !== null && v !== undefined && v !== '') p = p.set(k, String(v));
   return p;
 }

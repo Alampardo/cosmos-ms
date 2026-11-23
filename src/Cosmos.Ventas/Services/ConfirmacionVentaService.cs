@@ -178,6 +178,13 @@ public class VentaService(
         return venta.ToDto();
     }
 
+    public Task<PaginaDto<VentaResumenDto>> ListarAsync(DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto,
+                                                       Paginacion pagina, UsuarioActual usuario) =>
+        ventas.ListarAsync(usuario.Tiene(Permisos.VentasVer) ? null : usuario.Id, desde, hasta, estado, texto, pagina);
+
+    public Task<PaginaDto<BoletoHistorialDto>> ListarBoletosAsync(EstadoBoleto? estado, bool soloProximos, Paginacion pagina, UsuarioActual usuario) =>
+        ventas.ListarBoletosAsync(usuario.Id, estado, soloProximos, DateTime.Now, pagina);
+
     public async Task<VentaDto> AnularAsync(int idVenta, AnularDto dto, UsuarioActual usuario)
     {
         var avisar = false;
@@ -215,6 +222,7 @@ public class VentaService(
                 b.Estado = EstadoBoleto.ANULADO; // numero_vigente pasa a NULL: el asiento puede venderse otra vez
                 b.FechaAnulacion = ahora;
                 b.IdUsuarioAnulo = usuario.Id;
+                b.MotivoAnulacion = dto.Motivo.Trim();
 
                 var a = asientos[b.IdViajeAsiento];
                 if (a.Estado == EstadoAsiento.VENDIDO && a.IdReserva == venta.IdReserva)
@@ -234,7 +242,7 @@ public class VentaService(
                 outbox.Agregar(Eventos.BoletosAnulados, new BoletosAnuladosEvento(
                     venta.IdVenta, venta.IdReserva, idPago,
                     aAnular.Select(b => new BoletoAnuladoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
-                    aAnular.Sum(b => b.Precio), usuario.Username));
+                    aAnular.Sum(b => b.Precio), usuario.Username, dto.Motivo.Trim()));
                 avisar = true;
             }
 

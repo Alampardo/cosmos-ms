@@ -26,7 +26,7 @@ public class DevolucionService(
         Registrar(e.IdPago, _ => e.Boletos.Sum(b => b.Precio), MotivoDevolucion.BOLETOS_ANULADOS,
             "BOLETOS_ANULADOS:" + string.Join(",", e.Boletos.Select(b => b.IdBoleto).Order()),
             $"Venta {e.IdVenta}: {string.Join(", ", e.Boletos.Select(b => $"{b.Codigo} (asiento {b.NumeroAsiento})"))} " +
-            $"anulado(s) por {e.AnuladoPor}", idEvento);
+            $"anulado(s) por {e.AnuladoPor}{(string.IsNullOrWhiteSpace(e.Motivo) ? "" : $". Motivo: {e.Motivo}")}", idEvento);
 
     private async Task<DevolucionDto?> Registrar(int idPago, Func<Pago, decimal> calcularMonto, MotivoDevolucion motivo,
                                                  string clave, string detalle, string idEvento)

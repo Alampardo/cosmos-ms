@@ -119,7 +119,7 @@ public class EventosPagoTests(VentasFactory app)
         var idVenta = Convert.ToInt32(await Escalar($"SELECT id_venta FROM venta WHERE id_reserva = {idReserva}"));
         var idBoleto = Convert.ToInt32(await Escalar($"SELECT MIN(id_boleto) FROM boleto WHERE id_venta = {idVenta}"));
 
-        var r = await app.Admin().PostAsJsonAsync($"/api/ventas/{idVenta}/anular", new { idBoletos = new[] { idBoleto } });
+        var r = await app.Admin().PostAsJsonAsync($"/api/ventas/{idVenta}/anular", new { idBoletos = new[] { idBoleto }, motivo = "El pasajero no viaja" });
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
 
         var anulados = await UltimoEvento(Eventos.BoletosAnulados, pago.IdPago);
@@ -132,7 +132,7 @@ public class EventosPagoTests(VentasFactory app)
         var venta2 = await (await app.Vendedor(1008).PostAsync($"/api/reservas/{idReserva2}/confirmar", null))
             .Content.ReadFromJsonAsync<JsonElement>(Json);
         var antes = await Escalar($"SELECT COUNT(*) FROM mensaje_saliente WHERE tipo = '{Eventos.BoletosAnulados}'");
-        Assert.Equal(HttpStatusCode.OK, (await app.Admin().PostAsync($"/api/ventas/{venta2.GetProperty("idVenta").GetInt32()}/anular", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.Admin().PostAsJsonAsync($"/api/ventas/{venta2.GetProperty("idVenta").GetInt32()}/anular", new { motivo = "Cambio de fecha del pasajero" })).StatusCode);
         Assert.Equal(antes, await Escalar($"SELECT COUNT(*) FROM mensaje_saliente WHERE tipo = '{Eventos.BoletosAnulados}'"));
     }
 

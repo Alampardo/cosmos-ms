@@ -40,6 +40,12 @@ public class AnularDto
 {
     /// <summary>Boletos a anular. Vacío o ausente = todos los boletos vigentes de la venta.</summary>
     public List<int>? IdBoletos { get; set; }
+
+    /// <summary>Por qué se anula (queda registrado en cada boleto y en la devolución).</summary>
+    [Required(ErrorMessage = "Indique el motivo de la anulación."),
+     MinLength(5, ErrorMessage = "El motivo debe tener al menos 5 caracteres."),
+     MaxLength(200, ErrorMessage = "El motivo no puede superar 200 caracteres.")]
+    public string Motivo { get; set; } = null!;
 }
 
 public record PersonaResumenDto(string Documento, string Nombres, string Apellidos);
@@ -62,7 +68,10 @@ public record ReservaDto(
     DateTime ExpiraEn,
     decimal Total,
     int? IdVenta,
-    IReadOnlyList<ReservaAsientoDto> Asientos);
+    IReadOnlyList<ReservaAsientoDto> Asientos,
+    /// <summary>Segundos que le quedan a la reserva PENDIENTE, calculados con el reloj del servidor
+    /// (así la cuenta regresiva del frontend no depende del reloj del navegador). 0 si no está pendiente.</summary>
+    int SegundosRestantes);
 
 public record BoletoDto(
     int IdBoleto,
@@ -72,7 +81,11 @@ public record BoletoDto(
     string Ubicacion,
     PersonaResumenDto Pasajero,
     decimal Precio,
-    EstadoBoleto Estado);
+    EstadoBoleto Estado,
+    DateTime? FechaAnulacion,
+    string? MotivoAnulacion,
+    /// <summary>QR (PNG en data URI) con el código de verificación del boleto.</summary>
+    string Qr);
 
 public record VentaDto(
     int IdVenta,

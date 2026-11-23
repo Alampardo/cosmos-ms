@@ -52,4 +52,5 @@ public record VentaFallidaEvento(int IdReserva, int IdPago, decimal Monto, strin
 public record BoletoAnuladoInfo(int IdBoleto, string Codigo, short NumeroAsiento, decimal Precio);
 
 public record BoletosAnuladosEvento(
-    int IdVenta, int IdReserva, int IdPago, IReadOnlyList<BoletoAnuladoInfo> Boletos, decimal MontoDevolver, string AnuladoPor);
+    int IdVenta, int IdReserva, int IdPago, IReadOnlyList<BoletoAnuladoInfo> Boletos, decimal MontoDevolver, string AnuladoPor,
+    string? Motivo = null);

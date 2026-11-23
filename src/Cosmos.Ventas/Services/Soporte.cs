@@ -24,6 +24,8 @@ public static class Permisos
     public const string VentasCrear = "VENTAS_CREAR";     // vender boletos
     public const string VentasVer = "VENTAS_VER";
     public const string VentasAnular = "VENTAS_ANULAR";
+    /// <summary>Cobrar en ventanilla (efectivo) y confirmar la venta sin pasar por Pagos.</summary>
+    public const string VentasEfectivo = "VENTAS_EFECTIVO";
 }
 
 public class ReservasOptions

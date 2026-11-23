@@ -82,11 +82,44 @@ public class ViajeService(
         return await ObtenerAsync(viaje.IdViaje);
     }
 
-    public async Task<List<ViajeDto>> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha) =>
-        (await viajes.BuscarAsync(idOrigen, idDestino, fecha, DateTime.Now)).Select(c => c.ToDto()).ToList();
+    public async Task<PaginaDto<ViajeDto>> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha, Paginacion p)
+    {
+        var (items, total) = await viajes.BuscarAsync(idOrigen, idDestino, fecha, DateTime.Now, p);
+        var precios = await PreciosAsync(items.Select(c => (c.Viaje.IdRuta, c.Viaje.IdTipoServicio)));
+        return new PaginaDto<ViajeDto>(
+            items.Select(c => c.ToDto(precios.GetValueOrDefault((c.Viaje.IdRuta, c.Viaje.IdTipoServicio)))).ToList(),
+            total, p.Pagina, p.Tamano);
+    }
 
-    public async Task<ViajeDto> ObtenerAsync(int id) =>
-        (await viajes.ObtenerConConteoAsync(id, DateTime.Now) ?? throw new NotFoundException($"No existe el viaje {id}.")).ToDto();
+    public async Task<PaginaDto<ViajeDto>> ListarAsync(DateOnly? desde, DateOnly? hasta, int? idRuta, EstadoViaje? estado, Paginacion p)
+    {
+        var (items, total) = await viajes.ListarAsync(desde, hasta, idRuta, estado, DateTime.Now, p);
+        return new PaginaDto<ViajeDto>(items.Select(c => c.ToDto()).ToList(), total, p.Pagina, p.Tamano);
+    }
+
+    public async Task<ViajeDto> ObtenerAsync(int id)
+    {
+        var c = await viajes.ObtenerConConteoAsync(id, DateTime.Now) ?? throw new NotFoundException($"No existe el viaje {id}.");
+        var precios = await PreciosAsync([(c.Viaje.IdRuta, c.Viaje.IdTipoServicio)]);
+        return c.ToDto(precios.GetValueOrDefault((c.Viaje.IdRuta, c.Viaje.IdTipoServicio)));
+    }
+
+    /// <summary>
+    /// Tarifa vigente hoy de cada (ruta, tipo de servicio) distinto: una consulta a Catálogo por par, no
+    /// por viaje. Si Catálogo no responde o no hay tarifa, el precio queda null (la búsqueda sigue
+    /// funcionando; el precio real se cotiza al reservar).
+    /// </summary>
+    private async Task<Dictionary<(int, int), decimal?>> PreciosAsync(IEnumerable<(int IdRuta, int IdTipoServicio)> pares)
+    {
+        var hoy = DateOnly.FromDateTime(DateTime.Now);
+        var precios = new Dictionary<(int, int), decimal?>();
+        foreach (var par in pares.Distinct())
+        {
+            try { precios[par] = (await catalogo.ObtenerTarifaVigenteAsync(par.IdRuta, par.IdTipoServicio, hoy)).Precio; }
+            catch (AppException) { precios[par] = null; }
+        }
+        return precios;
+    }
 
     public async Task<PlanoViajeDto> ObtenerPlanoAsync(int id)
     {
@@ -98,6 +131,7 @@ public class ViajeService(
         var asientos = await viajes.ListarAsientosAsync(id);
         return new PlanoViajeDto(
             viaje.IdViaje, viaje.Origen, viaje.Destino, viaje.FechaHoraSalida, viaje.TipoServicio,
+            viaje.BusNumeroInterno, asientos.Count == 0 ? (byte)1 : asientos.Max(a => a.Piso),
             asientos.Count(a => a.Estado == EstadoAsiento.LIBRE),
             asientos.Count(a => a.Estado == EstadoAsiento.RESERVADO),
             asientos.Count(a => a.Estado == EstadoAsiento.VENDIDO),

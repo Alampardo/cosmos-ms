@@ -24,7 +24,7 @@ import { EncabezadoComponent } from '../../shared/ui.components';
         </div>
       } @else {
         <div class="tarjeta vacio">
-          Su usuario todavía no tiene pantallas de administración. Las pantallas de venta llegarán en la próxima etapa.
+          Su usuario todavía no tiene pantallas asignadas. Pídale a un administrador los permisos que necesita.
         </div>
       }
 

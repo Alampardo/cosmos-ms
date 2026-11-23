@@ -10,6 +10,7 @@ export const Permiso = {
   VentasCrear: 'VENTAS_CREAR',
   VentasVer: 'VENTAS_VER',
   VentasAnular: 'VENTAS_ANULAR',
+  VentasEfectivo: 'VENTAS_EFECTIVO',
   PagosRegistrar: 'PAGOS_REGISTRAR',
   PagosGestionar: 'PAGOS_GESTIONAR',
   ManifiestoVer: 'MANIFIESTO_VER',

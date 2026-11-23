@@ -182,14 +182,14 @@ public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida
         var idVenta = venta.GetProperty("idVenta").GetInt32();
 
         // VENDEDOR no tiene VENTAS_ANULAR
-        Assert.Equal(HttpStatusCode.Forbidden, (await app.Vendedor(800).PostAsync($"/api/ventas/{idVenta}/anular", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Vendedor(800).PostAsJsonAsync($"/api/ventas/{idVenta}/anular", new { motivo = "Cambio de fecha del pasajero" })).StatusCode);
 
-        var anulada = await app.Admin().PostAsync($"/api/ventas/{idVenta}/anular", null); // sin body = todos
+        var anulada = await app.Admin().PostAsJsonAsync($"/api/ventas/{idVenta}/anular", new { motivo = "Cambio de fecha del pasajero" }); // sin idBoletos = todos
         Assert.Equal(HttpStatusCode.OK, anulada.StatusCode);
         var dto = await anulada.Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.Equal("ANULADA", dto.GetProperty("estado").GetString());
         Assert.Equal("ANULADO", dto.GetProperty("boletos")[0].GetProperty("estado").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await app.Admin().PostAsync($"/api/ventas/{idVenta}/anular", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await app.Admin().PostAsJsonAsync($"/api/ventas/{idVenta}/anular", new { motivo = "Cambio de fecha del pasajero" })).StatusCode);
 
         // El asiento vuelve a LIBRE y se vende de nuevo: el índice único admite el boleto ANULADO + uno VIGENTE.
         var r2 = await CrearReserva(app.Vendedor(801), Reserva(idViaje, (2, "H-2")));

@@ -38,5 +38,6 @@ public static class Mapeos
         p.IdPago, p.IdReserva, p.Username, p.Monto, p.Moneda, p.Pasarela, p.Identificador, p.IdTransaccion,
         p.CodigoRecaudacion, p.UrlPasarela, p.Qr, p.Estado, p.Motivo, p.MontoAcreditado,
         p.Devoluciones.Sum(d => d.Monto), p.FechaCreacion, p.FechaExpiracion, p.FechaAcreditacion,
-        p.Devoluciones.OrderBy(d => d.IdDevolucion).Select(d => d.ToDto()).ToList());
+        p.Devoluciones.OrderBy(d => d.IdDevolucion).Select(d => d.ToDto()).ToList(),
+        p.Estado == EstadoPago.PENDIENTE ? (int)Math.Max(0, Math.Floor((p.FechaExpiracion - DateTime.Now).TotalSeconds)) : 0);
 }

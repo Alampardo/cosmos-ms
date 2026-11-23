@@ -7,8 +7,8 @@ public static class Politicas
     /// <summary>Vender boletos (reservar asientos): permiso VENTAS_CREAR (vendedores y pasajeros).</summary>
     public const string Vender = "Vender";
     /// <summary>
-    /// Confirmación directa sin pasar por Pagos (venta en ventanilla con efectivo):
-    /// VENTAS_CREAR y rol ADMIN o VENDEDOR. Un PASAJERO no puede confirmar sin pagar.
+    /// Confirmación directa sin pasar por Pagos (venta en ventanilla con efectivo): permiso
+    /// VENTAS_EFECTIVO (en los datos iniciales, ADMIN y VENDEDOR). Un PASAJERO no puede confirmar sin pagar.
     /// </summary>
     public const string ConfirmarDirecto = "ConfirmarDirecto";
     /// <summary>Anular boletos vendidos: permiso VENTAS_ANULAR.</summary>

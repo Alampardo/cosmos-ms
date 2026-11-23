@@ -66,7 +66,7 @@ Obtenga un token con `POST :5000/api/auth/login` y envíelo como
 
 # Frontend (Angular 19, `frontend/`)
 
-Primera etapa: administración. La venta con plano de asientos y el pago con QR vienen después.
+Dos partes: la administración (catálogo y seguridad) y el flujo completo de venta.
 
 - **Solo el gateway.** La única dirección del backend es `API_URL` en
   `src/environments/environment.ts` (`http://localhost:5000`). Ningún componente arma URLs: los
@@ -97,7 +97,65 @@ Primera etapa: administración. La venta con plano de asientos y el pago con QR 
 - **Diseño propio** (`src/styles.scss`, sin librerías de UI). En pantallas angostas el menú pasa a
   panel deslizable y las tablas se muestran como tarjetas.
 
-Prueba en navegador (Edge sin ventana, contra el backend real): 33 pasos, entre ellos login fallido
+## Flujo de venta
+
+| Pantalla | Ruta | Permiso |
+|---|---|---|
+| Programar viaje y listado de viajes (filtros por fecha, ruta y estado) | `/operacion/viajes` | VIAJES_PROGRAMAR |
+| Buscar viaje → plano de asientos → datos de pasajeros → pago con QR → resultado | `/comprar/...` | VENTAS_CREAR (pago: PAGOS_REGISTRAR) |
+| El mismo recorrido, cobrando en efectivo (sin QR, confirma directo) | `/ventanilla/...` | VENTAS_EFECTIVO |
+| Mis boletos (historial del usuario) | `/consultas/mis-boletos` | VENTAS_CREAR |
+| Ventas, detalle de una venta y anulación de boletos con motivo | `/consultas/ventas` | VENTAS_VER (anular: VENTAS_ANULAR) |
+
+1. **Programar viaje.** Se elige ruta → horario (sus días de operación) → fecha → unidad. Al guardar
+   se informa cuántos asientos quedaron habilitados (la copia del plano del bus).
+2. **Buscar viaje.** Origen, destino y fecha; cada resultado muestra salida, llegada, duración, tipo
+   de servicio, tarifa y asientos libres. La búsqueda vive en la URL (al volver del plano se conserva)
+   y se **pagina en el backend**.
+3. **Plano de asientos** (`plano-bus.component`). Dibuja el bus real: carrocería con frente y volante,
+   y cada asiento en su **fila y columna** exactas de una grilla CSS (las celdas vacías son el
+   pasillo). Los dos pisos se ven lado a lado en escritorio y como pestañas en el celular. Colores:
+   libre, su selección, reservado y vendido, con leyenda y contadores; la ventana se marca con una
+   franja. Solo los libres se pueden tocar (los demás son botones deshabilitados). Al elegir se ve
+   cada asiento con su precio y el total (en el celular, en una barra fija abajo). Hasta 10 asientos.
+   El plano se refresca solo cada 15 s y, si otro toma un asiento elegido, se quita y se avisa.
+4. **Datos de los pasajeros.** Comprador por un lado (quien paga) y un formulario por asiento (quien
+   viaja). "El comprador también viaja" copia sus datos al primer asiento. Valida que un documento no
+   ocupe dos asientos.
+5. **Reserva y pago.** Al reservar empieza la cuenta regresiva, calculada con los `segundosRestantes`
+   del servidor (no con el reloj del navegador). La pantalla de pago muestra el QR, el monto, la
+   referencia y el tiempo restante, y un enlace que abre el **simulador de pago en otra ventana**.
+   Consulta el pago **cada 3 s** y se actualiza sola. El polling se detiene cuando el pago se
+   resuelve, cuando la cuenta llega a 0 (con una última verificación por si se pagó al final) y al
+   salir de la pantalla. Al confirmarse espera a que Ventas emita los boletos (evento asíncrono).
+6. **Resultado.** Confirmado: los boletos con su código de verificación y su **QR**, descargables
+   como PNG (dibujados en un canvas) o imprimibles / guardables como PDF. Rechazado: el motivo y que
+   los asientos quedaron libres. Vencido: aviso y vuelta a la búsqueda; si el pago llegó tarde, se
+   informa la devolución.
+7. **Ventanilla.** El vendedor hace el mismo recorrido; en lugar del QR, la pantalla de cobro muestra
+   el total y "Cobré en efectivo: confirmar la venta".
+8. **Consultas.** Historial de boletos del usuario y listado de ventas, ambos **paginados en el
+   backend**; detalle de la venta con sus boletos; anulación de los boletos elegidos con su motivo (si
+   la venta se pagó con QR, Pagos registra la devolución con ese motivo).
+
+Prueba del flujo en navegador (Edge sin ventana, los cinco servicios + RabbitMQ, reservas de 1
+minuto): 35 pasos con tres usuarios.
+- **Menús y acceso:** cada usuario ve solo sus opciones, y la pasajera que escribe `/ventanilla` a mano
+  termina en `/sin-acceso`.
+- **Programar:** "42 asientos habilitados", y el listado de viajes se pide paginado al backend.
+- **Compra en celular (390 px):** búsqueda con tarifa y libres, plano sin scroll horizontal, selección
+  con total, formularios por asiento y pago con la cuenta regresiva corriendo. En el simulador, en otra
+  pestaña, se marca pagado; el pago se consultó cada **3,0 s** medidos, y la pantalla pasó sola a los
+  2 boletos con QR. Después del resultado, **0 consultas** más, y el boleto se descargó como PNG.
+- **Pago rechazado:** muestra el motivo y el asiento vuelve a quedar libre.
+- **Reserva vencida:** al llegar a 00:00 la pantalla pasa sola a "La reserva expiró" y el polling se
+  detiene. Si después se paga tarde, la pantalla informa la devolución de Bs 120.
+- **Ventanilla:** cobro en efectivo con 2 boletos, sin QR.
+- **Consultas:** "Mis boletos" paginado en el backend, ventas del admin (una con QR y otra en efectivo),
+  y anulación que exige motivo. Pagos registró la devolución con ese motivo.
+- **Red:** el navegador solo contactó `localhost:4200` y `localhost:5000`.
+
+Prueba de la administración en navegador: 33 pasos, entre ellos login fallido
 con el mensaje del backend, redirección a la URL pedida, menú del ADMIN, búsqueda y paginación,
 validaciones, errores 409 del backend, alta de bus y de su plano, un usuario con rol CATALOGADOR que
 ve solo Catálogo, la revocación de su permiso (deja de ver Catálogo y la URL lo manda a
@@ -115,7 +173,7 @@ nunca habla directamente con los microservicios.
 |---|---|
 | /api/auth, /api/usuarios, /api/roles, /api/permisos | Seguridad :5001 |
 | /api/departamentos, /api/ciudades, /api/rutas, /api/horarios, /api/tipos-servicio, /api/tarifas, /api/buses | Catálogo :5002 |
-| /api/viajes, /api/reservas, /api/ventas | Ventas :5003 |
+| /api/viajes, /api/reservas, /api/ventas, /api/boletos | Ventas :5003 |
 | /api/pagos, /api/devoluciones | Pagos :5004 |
 | /api/pasarela/callback, /pasarela-simulada/{id} (**públicas**, sin JWT) | Pagos :5004 |
 | (pendiente) Reportes | :5005 |
@@ -168,7 +226,7 @@ nunca habla directamente con los microservicios.
 | Rol | Actor | Permisos |
 |---|---|---|
 | ADMIN | Administrador | todos (incluye PAGOS_GESTIONAR: pagos ajenos y devoluciones) |
-| VENDEDOR | Encargado de Venta | CATALOGO_VER, VENTAS_CREAR, VENTAS_VER, PAGOS_REGISTRAR |
+| VENDEDOR | Encargado de Venta | CATALOGO_VER, VENTAS_CREAR, VENTAS_VER, VENTAS_EFECTIVO, PAGOS_REGISTRAR |
 | DESPACHADOR | Encargado de Despachar | CATALOGO_VER, MANIFIESTO_VER, ABORDAJE_VERIFICAR |
 | PASAJERO | Pasajero | CATALOGO_VER, VENTAS_CREAR, PAGOS_REGISTRAR |
 
@@ -266,20 +324,28 @@ Flota Cosmos: reemplácelos antes de la presentación.
 | Método | Ruta | Acceso |
 |---|---|---|
 | POST | /api/viajes `{idHorario, idBus, fechaSalida}` | VIAJES_PROGRAMAR |
-| GET | /api/viajes?idOrigen=&idDestino=&fecha= | autenticado (viajes PROGRAMADOS con salida futura) |
-| GET | /api/viajes/{id} | autenticado |
-| GET | /api/viajes/{id}/asientos | autenticado (estado LIBRE / RESERVADO / VENDIDO de cada asiento) |
+| GET | /api/viajes?idOrigen=&idDestino=&fecha=&pagina=&tamano= | autenticado. Viajes PROGRAMADOS con salida futura, con la **tarifa vigente** y los asientos libres. **Paginado en la base** |
+| GET | /api/viajes/gestion?desde=&hasta=&idRuta=&estado=&pagina=&tamano= | VIAJES_PROGRAMAR. Todos los viajes, paginados en la base |
+| GET | /api/viajes/{id} | autenticado (con la tarifa vigente) |
+| GET | /api/viajes/{id}/asientos | autenticado (piso, fila, columna, ubicación y estado LIBRE / RESERVADO / VENDIDO de cada asiento) |
 | POST | /api/reservas `{idViaje, cliente, asientos:[{numero, pasajero}]}` | VENTAS_CREAR |
-| GET | /api/reservas/{id} | quien reservó, o VENTAS_VER |
+| GET | /api/reservas/{id} | quien reservó, o VENTAS_VER. Incluye `segundosRestantes` (reloj del servidor); si ya venció, la marca EXPIRADA en ese momento |
 | DELETE | /api/reservas/{id} (cancelar) | quien reservó, o VENTAS_ANULAR |
-| POST | /api/reservas/{id}/confirmar | VENTAS_CREAR + rol ADMIN o VENDEDOR |
-| GET | /api/ventas/{id} | quien vendió, o VENTAS_VER |
-| POST | /api/ventas/{id}/anular `{idBoletos?}` | VENTAS_ANULAR (sin body: todos los boletos vigentes) |
+| POST | /api/reservas/{id}/confirmar | **VENTAS_EFECTIVO** (venta en ventanilla, cobro en efectivo) |
+| GET | /api/ventas?desde=&hasta=&estado=&q=&pagina=&tamano= | las propias; con VENTAS_VER, todas. `q`: documento o nombre del cliente, o código de boleto. **Paginado en la base** |
+| GET | /api/ventas/{id} | quien vendió, o VENTAS_VER. Cada boleto trae su **QR** (código de verificación) |
+| POST | /api/ventas/{id}/anular `{motivo, idBoletos?}` | VENTAS_ANULAR. El **motivo** es obligatorio y queda en cada boleto (sin idBoletos: todos los vigentes) |
+| GET | /api/boletos?estado=&proximos=&pagina=&tamano= | historial de boletos de las compras del usuario. **Paginado en la base** |
 
 Permisos (los emite Cosmos.Seguridad): `VIAJES_PROGRAMAR` programar viajes, `VENTAS_CREAR`
 vender boletos, `VENTAS_VER` ver ventas y reservas ajenas, `VENTAS_ANULAR` anular boletos y
-cancelar reservas ajenas. En los datos iniciales solo ADMIN tiene `VIAJES_PROGRAMAR` y
-`VENTAS_ANULAR`; se pueden asignar a otros roles desde Seguridad.
+cancelar reservas ajenas, `VENTAS_EFECTIVO` cobrar en ventanilla y confirmar sin pasar por Pagos
+(antes se decidía por el nombre del rol). En los datos iniciales solo ADMIN tiene `VIAJES_PROGRAMAR`
+y `VENTAS_ANULAR`; ADMIN y VENDEDOR tienen `VENTAS_EFECTIVO`. Se pueden asignar a otros roles desde Seguridad.
+
+Las listas que crecen sin límite (búsqueda de viajes, ventas, boletos) se paginan en la base
+(`COUNT` + `OFFSET/LIMIT`) y responden `{items, total, pagina, tamano, paginas}`; el tamaño máximo es
+50. Los catálogos, que son chicos, devuelven la colección completa.
 
 **Anulación:** solo antes de la salida del viaje. Bloquea la venta y luego los asientos
 (`FOR UPDATE`), pasa los boletos a ANULADO (con fecha y usuario) y devuelve sus asientos a LIBRE.
@@ -365,6 +431,17 @@ Eventos del SAGA (`EventosPagoTests`; los manejadores se invocan igual que desde
 - Monto distinto del total, o reserva ya vendida en ventanilla → `venta.fallida` (se devuelve el pago sobrante).
 - `pago.rechazado` → reserva CANCELADA y asientos libres; repetido, no falla.
 - Anular boletos de una venta pagada → `venta.boletos-anulados` con su importe; la venta de ventanilla no publica nada.
+
+Consultas (`ConsultasTests`):
+
+- La búsqueda de viajes pagina en la base (páginas sin repetir, tamaño limitado a 50) e incluye la tarifa vigente.
+- `/api/viajes/gestion` exige VIAJES_PROGRAMAR y filtra por fecha y estado.
+- Cada vendedor ve sus ventas; con VENTAS_VER se ven todas (búsqueda por código de boleto).
+- El historial de boletos es del usuario y se pagina.
+- Anular sin motivo → 400 con "Indique el motivo de la anulación."; el motivo queda en cada boleto.
+- La venta trae el QR de cada boleto; la reserva informa sus segundos restantes.
+- Consultar una reserva vencida la marca EXPIRADA aunque el proceso en segundo plano no haya pasado.
+- Confirmar en ventanilla exige VENTAS_EFECTIVO, no el nombre del rol (un rol "CAJERO" con el permiso puede).
 
 ---
 

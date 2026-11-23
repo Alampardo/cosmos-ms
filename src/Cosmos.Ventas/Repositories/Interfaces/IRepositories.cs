@@ -1,3 +1,4 @@
+using Cosmos.Ventas.DTOs;
 using Cosmos.Ventas.Models;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -17,7 +18,10 @@ public interface IViajeRepository
     Task AgregarAsync(Viaje viaje);
     Task<Viaje?> ObtenerPorIdAsync(int id);
     Task<ViajeConConteo?> ObtenerConConteoAsync(int id, DateTime ahora);
-    Task<List<ViajeConConteo>> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha, DateTime ahora);
+    /// <summary>Viajes PROGRAMADOS con salida futura, paginados en la base.</summary>
+    Task<(List<ViajeConConteo> Items, int Total)> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha, DateTime ahora, Paginacion pagina);
+    /// <summary>Todos los viajes (cualquier estado y fecha) para su gestión, paginados en la base.</summary>
+    Task<(List<ViajeConConteo> Items, int Total)> ListarAsync(DateOnly? desde, DateOnly? hasta, int? idRuta, EstadoViaje? estado, DateTime ahora, Paginacion pagina);
     Task<bool> ExisteHorarioFechaAsync(int idHorario, DateOnly fecha);
     /// <summary>Viaje no cancelado del mismo bus cuyo intervalo [salida, llegada] se cruza con el dado.</summary>
     Task<Viaje?> BuscarSolapadoDelBusAsync(int idBus, DateTime salida, DateTime llegada);
@@ -66,4 +70,8 @@ public interface IVentaRepository
     /// <summary>SELECT ... FOR UPDATE de la venta. Al anular se bloquea la venta ANTES que sus asientos.</summary>
     Task<Venta?> BloquearAsync(int id);
     Task<List<Boleto>> ObtenerBoletosAsync(int idVenta);
+    /// <summary>Ventas (todas, o de un usuario) con filtros, paginadas en la base.</summary>
+    Task<PaginaDto<VentaResumenDto>> ListarAsync(int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion pagina);
+    /// <summary>Boletos de las ventas hechas por el usuario, paginados en la base.</summary>
+    Task<PaginaDto<BoletoHistorialDto>> ListarBoletosAsync(int idUsuario, EstadoBoleto? estado, bool soloProximos, DateTime ahora, Paginacion pagina);
 }

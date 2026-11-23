@@ -249,3 +249,12 @@ legend { font-weight: 600; font-size: .88rem; margin-bottom: .45rem; padding: 0;
   .barra, .paginador { padding-left: 1rem; padding-right: 1rem; }
   .pie-formulario .btn { flex: 1; }
 }
+
+/* ---------------------------------------------------------------- impresión (boletos) */
+@media print {
+  body { background: #fff; }
+  .lateral, .superior, .velo-menu, .avisos, .no-imprimir { display: none !important; }
+  .shell { display: block !important; }
+  .contenido { padding: 0 !important; }
+  .tarjeta { box-shadow: none; }
+}

@@ -186,6 +186,18 @@
       "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
+    {
+      "UpstreamPathTemplate": "/api/boletos",
+      "DownstreamPathTemplate": "/api/boletos", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/boletos/{id}",
+      "DownstreamPathTemplate": "/api/boletos/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
 
     // ==================== Cosmos.Pagos (localhost:5004) ====================
     {

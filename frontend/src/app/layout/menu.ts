@@ -18,8 +18,9 @@ export interface OpcionMenu extends DatosMenu {
  * Pantalla protegida por permiso. El MISMO dato alimenta al guard (data.permiso) y al menú
  * (data.menu): una opción visible siempre se puede abrir, y una oculta no se abre por URL.
  */
-export function pantalla(path: string, permiso: string | undefined, menu: DatosMenu | null, loadComponent: Route['loadComponent']): Route {
-  return { path, ...(path === '' ? { pathMatch: 'full' as const } : {}), loadComponent, canActivate: [permisoGuard], data: { permiso, menu } };
+export function pantalla(path: string, permiso: string | undefined, menu: DatosMenu | null, loadComponent: Route['loadComponent'],
+                         datos: Record<string, unknown> = {}): Route {
+  return { path, ...(path === '' ? { pathMatch: 'full' as const } : {}), loadComponent, canActivate: [permisoGuard], data: { ...datos, permiso, menu } };
 }
 
 /** Listado + alta + edición de un recurso, todas con el mismo permiso. */

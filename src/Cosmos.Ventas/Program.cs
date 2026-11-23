@@ -83,9 +83,7 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Politicas.ProgramarViajes, p => p.RequireClaim("permiso", Permisos.ViajesProgramar))
     .AddPolicy(Politicas.Vender, p => p.RequireClaim("permiso", Permisos.VentasCrear))
     .AddPolicy(Politicas.Anular, p => p.RequireClaim("permiso", Permisos.VentasAnular))
-    .AddPolicy(Politicas.ConfirmarDirecto, p => p
-        .RequireClaim("permiso", Permisos.VentasCrear)
-        .RequireRole("ADMIN", "VENDEDOR"));
+    .AddPolicy(Politicas.ConfirmarDirecto, p => p.RequireClaim("permiso", Permisos.VentasEfectivo));
 
 // ---------- API ----------
 builder.Services.AddControllers()

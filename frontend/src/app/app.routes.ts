@@ -1,10 +1,28 @@
 import { Routes } from '@angular/router';
 import { invitadoGuard, sesionGuard } from './core/auth/guards';
 import { Permiso } from './core/permisos';
-import { crud, pantalla } from './layout/menu';
+import { crud, DatosMenu, pantalla } from './layout/menu';
 
 const Catalogo = 'Catálogo';
 const Seguridad = 'Seguridad';
+const Venta = 'Venta';
+
+/**
+ * Recorrido de venta: buscar → asientos → pasajeros → (pago con QR | cobro en efectivo) → resultado.
+ * El mismo recorrido sirve para la venta en línea y la de ventanilla; cambia el modo (data.modo).
+ */
+function recorridoDeVenta(base: string, modo: 'linea' | 'ventanilla', permiso: string, menu: DatosMenu): Routes {
+  const venta = () => import('./features/venta/venta.routes');
+  return [
+    pantalla(base, permiso, menu, () => venta().then(m => m.BuscarViajeComponent), { modo }),
+    pantalla(`${base}/viajes/:idViaje/asientos`, permiso, null, () => venta().then(m => m.AsientosComponent), { modo }),
+    pantalla(`${base}/viajes/:idViaje/pasajeros`, permiso, null, () => venta().then(m => m.PasajerosComponent), { modo }),
+    modo === 'linea'
+      ? pantalla(`${base}/reservas/:idReserva/pago`, Permiso.PagosRegistrar, null, () => venta().then(m => m.PagoComponent), { modo })
+      : pantalla(`${base}/reservas/:idReserva/cobro`, Permiso.VentasEfectivo, null, () => venta().then(m => m.CobroComponent), { modo }),
+    pantalla(`${base}/reservas/:idReserva/resultado`, permiso, null, () => venta().then(m => m.ResultadoComponent), { modo })
+  ];
+}
 
 /**
  * Pantallas de la aplicación. Cada una declara el permiso que exige y, si va en el menú, cómo se
@@ -13,6 +31,23 @@ const Seguridad = 'Seguridad';
 export const pantallas: Routes = [
   pantalla('', undefined, { seccion: 'General', etiqueta: 'Inicio', icono: 'inicio' },
     () => import('./features/inicio/inicio.component').then(m => m.InicioComponent)),
+
+  // ---------------- Venta (Cosmos.Ventas + Cosmos.Pagos)
+  ...recorridoDeVenta('comprar', 'linea', Permiso.VentasCrear, { seccion: Venta, etiqueta: 'Comprar pasajes', icono: 'boleto' }),
+  ...recorridoDeVenta('ventanilla', 'ventanilla', Permiso.VentasEfectivo, { seccion: Venta, etiqueta: 'Venta en ventanilla', icono: 'caja' }),
+  pantalla('consultas/mis-boletos', Permiso.VentasCrear, { seccion: Venta, etiqueta: 'Mis boletos', icono: 'boleto' },
+    () => import('./features/consultas/consultas.component').then(m => m.MisBoletosComponent)),
+  pantalla('consultas/ventas', Permiso.VentasVer, { seccion: Venta, etiqueta: 'Ventas', icono: 'lista' },
+    () => import('./features/consultas/consultas.component').then(m => m.VentasComponent)),
+  // El detalle lo ve el dueño de la venta o quien tenga VENTAS_VER (lo decide Ventas).
+  pantalla('consultas/ventas/:id', Permiso.VentasCrear, null,
+    () => import('./features/consultas/venta-detalle.component').then(m => m.VentaDetalleComponent)),
+
+  // ---------------- Operación
+  pantalla('operacion/viajes', Permiso.ViajesProgramar, { seccion: 'Operación', etiqueta: 'Viajes', icono: 'reloj' },
+    () => import('./features/operacion/viajes.component').then(m => m.ViajesComponent)),
+  pantalla('operacion/viajes/nuevo', Permiso.ViajesProgramar, null,
+    () => import('./features/operacion/viajes.component').then(m => m.ProgramarViajeComponent)),
 
   // ---------------- Catálogo (Cosmos.Catalogo)
   ...crud('catalogo/ciudades', Permiso.CatalogoGestionar, { seccion: Catalogo, etiqueta: 'Ciudades', icono: 'ciudad' },

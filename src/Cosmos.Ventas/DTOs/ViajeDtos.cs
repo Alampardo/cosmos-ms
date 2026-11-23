@@ -29,7 +29,10 @@ public record ViajeDto(
     string TipoServicio,
     EstadoViaje Estado,
     int TotalAsientos,
-    int AsientosLibres);
+    int AsientosLibres,
+    /// <summary>Tarifa vigente hoy de (ruta, tipo de servicio), consultada a Catálogo. Null si no hay o
+    /// Catálogo no responde. El precio definitivo se cotiza al reservar.</summary>
+    decimal? Precio = null);
 
 public record AsientoViajeDto(
     short Numero,
@@ -45,6 +48,8 @@ public record PlanoViajeDto(
     string Destino,
     DateTime FechaHoraSalida,
     string TipoServicio,
+    string BusNumeroInterno,
+    byte CantidadPisos,
     int Libres,
     int Reservados,
     int Vendidos,

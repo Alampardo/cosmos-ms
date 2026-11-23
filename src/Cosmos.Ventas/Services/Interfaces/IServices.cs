@@ -8,7 +8,10 @@ public interface IViajeService
 {
     /// <summary>Programa el viaje y copia el plano del bus desde Catálogo a viaje_asiento.</summary>
     Task<ViajeDto> ProgramarAsync(ProgramarViajeDto dto, UsuarioActual usuario);
-    Task<List<ViajeDto>> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha);
+    /// <summary>Búsqueda del comprador: viajes programados con salida futura, con la tarifa vigente.</summary>
+    Task<PaginaDto<ViajeDto>> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha, Paginacion pagina);
+    /// <summary>Gestión: todos los viajes con filtros por fecha, ruta y estado.</summary>
+    Task<PaginaDto<ViajeDto>> ListarAsync(DateOnly? desde, DateOnly? hasta, int? idRuta, EstadoViaje? estado, Paginacion pagina);
     Task<ViajeDto> ObtenerAsync(int id);
     /// <summary>Plano del viaje con el estado de cada asiento (libera antes las reservas vencidas).</summary>
     Task<PlanoViajeDto> ObtenerPlanoAsync(int id);
@@ -54,6 +57,10 @@ public interface IConfirmacionVentaService
 public interface IVentaService
 {
     Task<VentaDto> ObtenerAsync(int id, UsuarioActual usuario);
+    /// <summary>Ventas propias; con VENTAS_VER, todas. Paginadas en la base.</summary>
+    Task<PaginaDto<VentaResumenDto>> ListarAsync(DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion pagina, UsuarioActual usuario);
+    /// <summary>Historial de boletos de las compras del usuario, paginado en la base.</summary>
+    Task<PaginaDto<BoletoHistorialDto>> ListarBoletosAsync(EstadoBoleto? estado, bool soloProximos, Paginacion pagina, UsuarioActual usuario);
     /// <summary>
     /// Anula boletos de la venta (todos si no se indican) y devuelve sus asientos a LIBRE.
     /// La venta queda ANULADA cuando ya no le quedan boletos vigentes.

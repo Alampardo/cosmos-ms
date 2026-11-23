@@ -118,6 +118,13 @@ public class ReservaService(
         var r = await reservas.ObtenerCompletaAsync(id) ?? throw new NotFoundException($"No existe la reserva {id}.");
         if (r.IdUsuario != usuario.Id && !usuario.Tiene(Permisos.VentasVer))
             throw new ForbiddenException("No puede ver reservas de otros usuarios.");
+        if (r.Vencida(DateTime.Now))
+        {
+            // Vencida pero el proceso en segundo plano todavía no pasó: se libera ahora, así nadie ve
+            // como PENDIENTE una reserva que ya no puede pagarse (la pantalla de pago llega a 00:00).
+            await LiberarVencidasAsync(r.IdViaje);
+            r = (await reservas.ObtenerCompletaAsync(id))!;
+        }
         return r.ToDto(await ventas.ObtenerIdPorReservaAsync(id));
     }
 

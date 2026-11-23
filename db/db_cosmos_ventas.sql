@@ -173,6 +173,7 @@ CREATE TABLE boleto (
     estado            VARCHAR(10)    NOT NULL DEFAULT 'VIGENTE',
     fecha_anulacion   DATETIME       NULL,
     id_usuario_anulo  INT            NULL,           -- Seguridad, sin FK
+    motivo_anulacion  VARCHAR(200)   NULL,
     -- Barrera 2: solo los boletos vigentes participan del índice único.
     -- Un asiento anulado puede volver a venderse: el boleto ANULADO queda con NULL.
     numero_vigente    SMALLINT AS (IF(estado = 'VIGENTE', numero_asiento, NULL)) STORED,

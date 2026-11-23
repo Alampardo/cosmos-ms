@@ -46,17 +46,42 @@ public class ReservasController(IReservaService reservas, IConfirmacionVentaServ
 [Authorize]
 public class VentasController(IVentaService ventas) : ControllerBase
 {
+    /// <summary>
+    /// Ventas propias (con VENTAS_VER, todas). Filtros: fecha de venta desde/hasta, estado y texto
+    /// (documento o nombre del cliente, o código de boleto). Paginado en la base.
+    /// </summary>
+    [HttpGet]
+    public async Task<ActionResult<PaginaDto<VentaResumenDto>>> Listar(
+        [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, [FromQuery] EstadoVenta? estado, [FromQuery] string? q,
+        [FromQuery] int? pagina, [FromQuery] int? tamano) =>
+        Ok(await ventas.ListarAsync(desde, hasta, estado, q, Paginacion.Crear(pagina, tamano), UsuarioActual.Desde(User)));
+
     /// <summary>Venta con sus boletos. El vendedor ve las suyas; con VENTAS_VER, todas.</summary>
     [HttpGet("{id:int}")]
     public async Task<ActionResult<VentaDto>> Obtener(int id) =>
         Ok(await ventas.ObtenerAsync(id, UsuarioActual.Desde(User)));
 
     /// <summary>
-    /// Anula boletos de la venta (body opcional {idBoletos}; sin él, todos) y libera sus asientos.
+    /// Anula boletos de la venta (body {motivo, idBoletos?}; sin idBoletos, todos) y libera sus asientos.
     /// Solo antes de la salida del viaje. Si la venta se cobró por Pagos, publica venta.boletos-anulados
     /// y Pagos registra la devolución de esos boletos.
     /// </summary>
     [HttpPost("{id:int}/anular"), Authorize(Policy = Politicas.Anular)]
-    public async Task<ActionResult<VentaDto>> Anular(int id, [FromBody] AnularDto? dto) =>
-        Ok(await ventas.AnularAsync(id, dto ?? new AnularDto(), UsuarioActual.Desde(User)));
+    public async Task<ActionResult<VentaDto>> Anular(int id, AnularDto dto) =>
+        Ok(await ventas.AnularAsync(id, dto, UsuarioActual.Desde(User)));
+}
+
+[ApiController]
+[Route("api/boletos")]
+[Authorize]
+public class BoletosController(IVentaService ventas) : ControllerBase
+{
+    /// <summary>
+    /// Historial de boletos del usuario (los de sus compras), del viaje más reciente al más antiguo.
+    /// proximos=true: solo viajes que todavía no salieron. Paginado en la base.
+    /// </summary>
+    [HttpGet]
+    public async Task<ActionResult<PaginaDto<BoletoHistorialDto>>> Historial(
+        [FromQuery] EstadoBoleto? estado, [FromQuery] bool proximos, [FromQuery] int? pagina, [FromQuery] int? tamano) =>
+        Ok(await ventas.ListarBoletosAsync(estado, proximos, Paginacion.Crear(pagina, tamano), UsuarioActual.Desde(User)));
 }

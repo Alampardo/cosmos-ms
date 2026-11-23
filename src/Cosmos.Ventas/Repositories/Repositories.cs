@@ -1,4 +1,5 @@
 ﻿using Cosmos.Ventas.Data;
+using Cosmos.Ventas.DTOs;
 using Cosmos.Ventas.Models;
 using Cosmos.Ventas.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -29,14 +30,33 @@ public class ViajeRepository(VentasDbContext db) : IViajeRepository
     public Task<ViajeConConteo?> ObtenerConConteoAsync(int id, DateTime ahora) =>
         ConConteo(db.Viajes.AsNoTracking().Where(v => v.IdViaje == id), ahora).FirstOrDefaultAsync();
 
-    public Task<List<ViajeConConteo>> BuscarAsync(int? idOrigen, int? idDestino, DateOnly? fecha, DateTime ahora) =>
-        ConConteo(db.Viajes.AsNoTracking()
+    public async Task<(List<ViajeConConteo> Items, int Total)> BuscarAsync(
+        int? idOrigen, int? idDestino, DateOnly? fecha, DateTime ahora, Paginacion p)
+    {
+        var q = db.Viajes.AsNoTracking()
             .Where(v => v.Estado == EstadoViaje.PROGRAMADO && v.FechaHoraSalida > ahora &&
                         (idOrigen == null || v.IdCiudadOrigen == idOrigen) &&
                         (idDestino == null || v.IdCiudadDestino == idDestino) &&
-                        (fecha == null || v.FechaSalida == fecha))
-            .OrderBy(v => v.FechaHoraSalida), ahora)
-        .ToListAsync();
+                        (fecha == null || v.FechaSalida == fecha));
+        var total = await q.CountAsync();
+        var items = await ConConteo(q.OrderBy(v => v.FechaHoraSalida).ThenBy(v => v.IdViaje).Skip(p.Saltar).Take(p.Tamano), ahora)
+            .ToListAsync();
+        return (items, total);
+    }
+
+    public async Task<(List<ViajeConConteo> Items, int Total)> ListarAsync(
+        DateOnly? desde, DateOnly? hasta, int? idRuta, EstadoViaje? estado, DateTime ahora, Paginacion p)
+    {
+        var q = db.Viajes.AsNoTracking()
+            .Where(v => (desde == null || v.FechaSalida >= desde) &&
+                        (hasta == null || v.FechaSalida <= hasta) &&
+                        (idRuta == null || v.IdRuta == idRuta) &&
+                        (estado == null || v.Estado == estado));
+        var total = await q.CountAsync();
+        var items = await ConConteo(q.OrderBy(v => v.FechaHoraSalida).ThenBy(v => v.IdViaje).Skip(p.Saltar).Take(p.Tamano), ahora)
+            .ToListAsync();
+        return (items, total);
+    }
 
     public Task<bool> ExisteHorarioFechaAsync(int idHorario, DateOnly fecha) =>
         db.Viajes.AnyAsync(v => v.IdHorario == idHorario && v.FechaSalida == fecha);
@@ -170,4 +190,47 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
 
     public Task<List<Boleto>> ObtenerBoletosAsync(int idVenta) =>
         db.Boletos.Where(b => b.IdVenta == idVenta).OrderBy(b => b.NumeroAsiento).ToListAsync();
+
+    public async Task<PaginaDto<VentaResumenDto>> ListarAsync(
+        int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion p)
+    {
+        var desdeF = desde?.ToDateTime(TimeOnly.MinValue);
+        var hastaF = hasta?.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var t = string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+        var q = db.Ventas.AsNoTracking()
+            .Where(v => (idUsuario == null || v.IdUsuarioVendedor == idUsuario) &&
+                        (desdeF == null || v.Fecha >= desdeF) &&
+                        (hastaF == null || v.Fecha < hastaF) &&
+                        (estado == null || v.Estado == estado) &&
+                        (t == null || v.Cliente.Documento.Contains(t) || v.Cliente.Nombres.Contains(t) ||
+                         v.Cliente.Apellidos.Contains(t) || v.Boletos.Any(b => b.Codigo.Contains(t))));
+        var total = await q.CountAsync();
+        var items = await q.OrderByDescending(v => v.Fecha).ThenByDescending(v => v.IdVenta)
+            .Skip(p.Saltar).Take(p.Tamano)
+            .Select(v => new VentaResumenDto(
+                v.IdVenta, v.IdReserva, v.Fecha, v.Cliente.Documento, v.Cliente.Nombres + " " + v.Cliente.Apellidos,
+                v.IdViaje, v.Viaje.Origen, v.Viaje.Destino, v.Viaje.FechaHoraSalida,
+                v.Boletos.Count, v.Boletos.Count(b => b.Estado == EstadoBoleto.VIGENTE),
+                v.Total, v.Estado, v.OrigenConfirmacion, v.UsernameVendedor))
+            .ToListAsync();
+        return new PaginaDto<VentaResumenDto>(items, total, p.Pagina, p.Tamano);
+    }
+
+    public async Task<PaginaDto<BoletoHistorialDto>> ListarBoletosAsync(int idUsuario, EstadoBoleto? estado, bool soloProximos, DateTime ahora, Paginacion p)
+    {
+        var q = db.Boletos.AsNoTracking()
+            .Where(b => b.Venta.IdUsuarioVendedor == idUsuario &&
+                        (estado == null || b.Estado == estado) &&
+                        (!soloProximos || b.Venta.Viaje.FechaHoraSalida > ahora));
+        var total = await q.CountAsync();
+        var items = await q.OrderByDescending(b => b.Venta.Viaje.FechaHoraSalida).ThenBy(b => b.NumeroAsiento)
+            .Skip(p.Saltar).Take(p.Tamano)
+            .Select(b => new BoletoHistorialDto(
+                b.IdBoleto, b.Codigo, b.IdVenta, b.Venta.Fecha, b.Venta.Viaje.Origen, b.Venta.Viaje.Destino,
+                b.Venta.Viaje.FechaHoraSalida, b.Venta.Viaje.TipoServicio, b.NumeroAsiento,
+                new PersonaResumenDto(b.Pasajero.Documento, b.Pasajero.Nombres, b.Pasajero.Apellidos),
+                b.Precio, b.Estado))
+            .ToListAsync();
+        return new PaginaDto<BoletoHistorialDto>(items, total, p.Pagina, p.Tamano);
+    }
 }

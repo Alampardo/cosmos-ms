@@ -42,7 +42,9 @@ public record PagoDto(
     DateTime FechaCreacion,
     DateTime FechaExpiracion,
     DateTime? FechaAcreditacion,
-    IReadOnlyList<DevolucionDto> Devoluciones);
+    IReadOnlyList<DevolucionDto> Devoluciones,
+    /// <summary>Segundos hasta el vencimiento de la reserva, con el reloj del servidor (0 si ya no espera pago).</summary>
+    int SegundosRestantes);
 
 /// <summary>Respuesta al callback de la pasarela: no expone datos del pago.</summary>
 public record AvisoRecibidoDto(string Identificador, string Estado);

@@ -1,0 +1,79 @@
+:host {
+  --asiento: clamp(34px, 9.2vw, 46px);
+  --c-libre: #ffffff;
+  --c-libre-borde: #8f91e0;
+  --c-reservado: #fde9c4;
+  --c-reservado-borde: #e0a43a;
+  --c-vendido: #d9dce6;
+  --c-vendido-borde: #b6bbcb;
+  display: grid;
+  gap: 1rem;
+  justify-items: center;
+}
+
+.pisos { display: flex; flex-wrap: wrap; gap: 1.5rem; justify-content: center; align-items: flex-start; }
+
+/* ---------------- carrocería */
+.bus {
+  position: relative;
+  padding: .9rem 1rem 1.1rem;
+  border: 2px solid #c3c7e0;
+  border-radius: 46px 46px 16px 16px;
+  background: linear-gradient(180deg, #f5f6fd 0%, #fbfbfe 40%);
+  box-shadow: inset 0 0 0 5px #fff, 0 6px 18px rgba(23, 26, 53, .08);
+}
+.bus--oculto { display: none; }
+.bus__frente {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+  margin: 0 .1rem .9rem; padding-bottom: .6rem; border-bottom: 2px dashed #d5d8ea; min-height: 34px;
+}
+.bus__etiqueta { font-size: .72rem; font-weight: 700; color: var(--c-texto-3); text-transform: uppercase; letter-spacing: .08em; margin-left: auto; }
+.volante svg { width: 30px; height: 30px; fill: none; stroke: #6b6fa8; stroke-width: 1.7; stroke-linecap: round; display: block; }
+.bus__fondo { height: 6px; margin: .9rem 1.4rem 0; border-radius: 3px; background: #d5d8ea; }
+.bus__asientos { display: grid; gap: 7px; }
+
+/* ---------------- asiento: respaldo arriba (borde grueso) y asiento abajo */
+.asiento {
+  width: var(--asiento); height: var(--asiento);
+  display: grid; place-items: center;
+  border-radius: 11px 11px 7px 7px;
+  border: 1.5px solid var(--c-libre-borde);
+  border-top-width: 6px;
+  background: var(--c-libre);
+  color: var(--c-primario);
+  font: 700 clamp(.72rem, 2.6vw, .85rem) var(--fuente);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer; padding: 0;
+  transition: transform .12s, background .12s, border-color .12s, box-shadow .12s;
+}
+.asiento--libre:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(61, 63, 191, .22); background: var(--c-primario-suave); }
+.asiento--ventana.asiento--libre { background: linear-gradient(90deg, #e4ecff 0 4px, #fff 4px); }
+.asiento--elegido {
+  background: var(--c-primario); border-color: #2a2c94; color: #fff;
+  box-shadow: 0 4px 12px rgba(61, 63, 191, .38); transform: translateY(-2px);
+}
+.asiento--reservado { background: repeating-linear-gradient(135deg, var(--c-reservado) 0 6px, #fbf3e3 6px 12px); border-color: var(--c-reservado-borde); color: #8a5a07; cursor: not-allowed; }
+.asiento--vendido { background: var(--c-vendido); border-color: var(--c-vendido-borde); color: #7d8294; cursor: not-allowed; }
+.asiento:disabled { opacity: 1; }
+.asiento:focus-visible { outline: 3px solid var(--c-acento); outline-offset: 2px; }
+
+/* ---------------- pestañas de piso (siempre en celular; en escritorio se ven ambos pisos) */
+.pestanas {
+  display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: #e8e9f3;
+  button { border: 0; background: transparent; border-radius: 999px; padding: .45rem 1rem; font-weight: 600; cursor: pointer; color: var(--c-texto-2);
+    small { font-weight: 500; color: var(--c-texto-3); margin-left: .25rem; } }
+  button.activa { background: var(--c-superficie); color: var(--c-primario); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+}
+@media (min-width: 1100px) {
+  .pestanas { display: none; }
+  .bus--oculto { display: block; }
+}
+
+/* ---------------- leyenda */
+.leyenda-plano {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center;
+  font-size: .85rem; color: var(--c-texto-2);
+  li { display: inline-flex; align-items: center; gap: .4rem; }
+  b { color: var(--c-texto); font-variant-numeric: tabular-nums; }
+  i.asiento { --asiento: 20px; border-top-width: 4px; border-radius: 6px 6px 4px 4px; cursor: default; transform: none; box-shadow: none; }
+}
