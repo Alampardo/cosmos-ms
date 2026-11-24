@@ -1,8 +1,8 @@
 import { HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { API_URL } from '../../../environments/environment';
+import { configuracion } from '../../../environments/environment';
 
 /** URL absoluta en el gateway para una ruta "/api/...". Ningún servicio arma URLs por su cuenta. */
-export const api = (ruta: string): string => `${API_URL}${ruta}`;
+export const api = (ruta: string): string => `${configuracion.apiUrl}${ruta}`;
 
 export type Filtros = Record<string, string | number | boolean | null | undefined>;
 
@@ -28,7 +28,7 @@ interface Problema {
  */
 export function mensajeDeError(error: unknown): string {
   if (!(error instanceof HttpErrorResponse)) return error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
-  if (error.status === 0) return `No se pudo conectar con el servidor (${API_URL}). Verifique que el gateway esté en ejecución.`;
+  if (error.status === 0) return `No se pudo conectar con el servidor (${configuracion.apiUrl}). Verifique que el gateway esté en ejecución.`;
 
   const cuerpo = error.error as Problema | string | null;
   if (cuerpo && typeof cuerpo === 'object') {

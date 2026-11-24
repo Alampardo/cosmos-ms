@@ -25,7 +25,10 @@ namespace Cosmos.Pagos.Tests.Infra;
 public class PagosFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string BaseDatos = "db_cosmos_pagos_test";
-    public const string Servidor = "Server=localhost;Port=3306;User=root;Password=;";
+    /// <summary>Servidor MySQL/MariaDB de pruebas (usuario con permiso para crear bases). Por defecto, XAMPP;
+    /// con Docker: COSMOS_TEST_MYSQL="Server=127.0.0.1;Port=3307;User=root;Password=...;"</summary>
+    public static readonly string Servidor = Environment.GetEnvironmentVariable("COSMOS_TEST_MYSQL") is { Length: > 0 } s
+        ? (s.EndsWith(';') ? s : s + ";") : "Server=localhost;Port=3306;User=root;Password=;";
     public static string Conexion => $"{Servidor}Database={BaseDatos};";
 
     public VentasFalso Ventas { get; } = new();

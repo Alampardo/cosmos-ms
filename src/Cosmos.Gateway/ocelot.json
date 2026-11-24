@@ -7,221 +7,226 @@
 //                         /api/usuarios/5/accesos/revocar, /api/tarifas/vigente?...).
 // El query string se reenvía siempre.
 //
+// Destinos: "Host" es el NOMBRE LÓGICO del servicio (seguridad, catalogo, ventas, pagos) y "Port" va
+// en 0. Program.cs los reemplaza al arrancar por la dirección de la sección Servicios de la
+// configuración: localhost:5001..5004 en appsettings.json (desarrollo sin Docker) y
+// seguridad:8080, catalogo:8080... por variables de entorno en docker-compose.yml.
+//
 // AuthenticationOptions: el gateway SOLO autentica (firma, emisor, audiencia y vencimiento del JWT,
 // esquema "Bearer" de Program.cs) y responde 401 si el token no es válido. No autoriza: los permisos
 // los sigue verificando cada microservicio. La cabecera Authorization se reenvía intacta.
 // Rutas públicas: POST /api/auth/login, el callback de la pasarela y la pantalla de la pasarela simulada.
 {
   "Routes": [
-    // ==================== Cosmos.Seguridad (localhost:5001) ====================
+    // ==================== Cosmos.Seguridad (servicio "seguridad") ====================
     {
       "UpstreamPathTemplate": "/api/auth/login", "UpstreamHttpMethod": [ "Post" ],
       "DownstreamPathTemplate": "/api/auth/login", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "Priority": 2
     },
     {
       "UpstreamPathTemplate": "/api/auth/{accion}",
       "DownstreamPathTemplate": "/api/auth/{accion}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/usuarios",
       "DownstreamPathTemplate": "/api/usuarios", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/usuarios/{id}",
       "DownstreamPathTemplate": "/api/usuarios/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/roles",
       "DownstreamPathTemplate": "/api/roles", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/roles/{id}",
       "DownstreamPathTemplate": "/api/roles/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/permisos",
       "DownstreamPathTemplate": "/api/permisos", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/permisos/{id}",
       "DownstreamPathTemplate": "/api/permisos/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5001 } ],
+      "DownstreamHostAndPorts": [ { "Host": "seguridad", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
 
-    // ==================== Cosmos.Catalogo (localhost:5002) ====================
+    // ==================== Cosmos.Catalogo (servicio "catalogo") ====================
     {
       "UpstreamPathTemplate": "/api/departamentos",
       "DownstreamPathTemplate": "/api/departamentos", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/departamentos/{id}",
       "DownstreamPathTemplate": "/api/departamentos/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/ciudades",
       "DownstreamPathTemplate": "/api/ciudades", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/ciudades/{id}",
       "DownstreamPathTemplate": "/api/ciudades/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/rutas",
       "DownstreamPathTemplate": "/api/rutas", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/rutas/{id}",
       "DownstreamPathTemplate": "/api/rutas/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/horarios",
       "DownstreamPathTemplate": "/api/horarios", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/horarios/{id}",
       "DownstreamPathTemplate": "/api/horarios/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/tipos-servicio",
       "DownstreamPathTemplate": "/api/tipos-servicio", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/tipos-servicio/{id}",
       "DownstreamPathTemplate": "/api/tipos-servicio/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/tarifas",
       "DownstreamPathTemplate": "/api/tarifas", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/tarifas/{id}",
       "DownstreamPathTemplate": "/api/tarifas/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/buses",
       "DownstreamPathTemplate": "/api/buses", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/buses/{id}",
       "DownstreamPathTemplate": "/api/buses/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5002 } ],
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
 
-    // ==================== Cosmos.Ventas (localhost:5003) ====================
+    // ==================== Cosmos.Ventas (servicio "ventas") ====================
     {
       "UpstreamPathTemplate": "/api/viajes",
       "DownstreamPathTemplate": "/api/viajes", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/viajes/{id}",
       "DownstreamPathTemplate": "/api/viajes/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/reservas",
       "DownstreamPathTemplate": "/api/reservas", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/reservas/{id}",
       "DownstreamPathTemplate": "/api/reservas/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/ventas",
       "DownstreamPathTemplate": "/api/ventas", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/ventas/{id}",
       "DownstreamPathTemplate": "/api/ventas/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/boletos",
       "DownstreamPathTemplate": "/api/boletos", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/boletos/{id}",
       "DownstreamPathTemplate": "/api/boletos/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5003 } ],
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
 
-    // ==================== Cosmos.Pagos (localhost:5004) ====================
+    // ==================== Cosmos.Pagos (servicio "pagos") ====================
     {
       "UpstreamPathTemplate": "/api/pagos",
       "DownstreamPathTemplate": "/api/pagos", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/pagos/{id}",
       "DownstreamPathTemplate": "/api/pagos/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/devoluciones",
       "DownstreamPathTemplate": "/api/devoluciones", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
       "UpstreamPathTemplate": "/api/devoluciones/{id}",
       "DownstreamPathTemplate": "/api/devoluciones/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ],
+      "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     // PÚBLICA (sin JWT): la llama el servidor de la pasarela (Libélula) para avisar de un pago.
@@ -229,19 +234,20 @@
     {
       "UpstreamPathTemplate": "/api/pasarela/callback", "UpstreamHttpMethod": [ "Get", "Post" ],
       "DownstreamPathTemplate": "/api/pasarela/callback", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ]
+      "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ]
     },
     // PÚBLICA: pantalla de la pasarela SIMULADA (hace las veces del sitio externo de pago).
     // Con Pasarela:Activa = Libelula responde 404.
     {
       "UpstreamPathTemplate": "/pasarela-simulada/{id}", "UpstreamHttpMethod": [ "Get", "Post" ],
       "DownstreamPathTemplate": "/pasarela-simulada/{id}", "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5004 } ]
+      "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ]
     }
 
     // ==================== PENDIENTE ====================
-    // Cosmos.Reportes -> localhost:5005  (agregar aquí sus rutas, p. ej. /api/reportes y /api/reportes/{id})
-    // Copiar el par colección / {id} de cualquier recurso de arriba, cambiando la ruta y el puerto.
+    // Cosmos.Reportes -> servicio "reportes" (agregar aquí sus rutas, p. ej. /api/reportes y /api/reportes/{id},
+    // y la dirección en Servicios:reportes: localhost:5005 en desarrollo, reportes:8080 en Docker)
+    // Copiar el par colección / {id} de cualquier recurso de arriba, cambiando la ruta y el servicio.
   ],
   "GlobalConfiguration": {
     "BaseUrl": "http://localhost:5000"

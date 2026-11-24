@@ -2,3 +2,6 @@ bin/
 obj/
 .vs/
 *.user
+
+# Variables reales de docker compose (con claves). La plantilla versionada es .env.example.
+.env

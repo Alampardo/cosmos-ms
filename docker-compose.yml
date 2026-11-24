@@ -1,0 +1,206 @@
+# Flota Cosmos con Docker. Uso:
+#   copy .env.example .env      (una vez; cambiar las contraseñas antes de usarlo en un servidor)
+#   docker compose up -d --build
+# Frontend: http://localhost:8080 · Gateway: http://localhost:5000 · Panel RabbitMQ: http://127.0.0.1:15673
+#
+# Red: todos los contenedores están en la red "cosmos" y se llaman por su nombre de servicio
+# (mariadb, rabbitmq, seguridad, catalogo, ventas, pagos, gateway). Solo el gateway y el frontend
+# publican puertos; los microservicios no son accesibles desde fuera de la red. MariaDB y el panel de
+# RabbitMQ se publican únicamente en 127.0.0.1 (para pruebas e inspección desde esta máquina).
+#
+# Zona horaria: TZ en TODOS los contenedores (ver README, "Por qué la zona horaria").
+
+name: cosmos
+
+x-dotnet: &dotnet
+  restart: unless-stopped
+  networks: [cosmos]
+  environment: &dotnet-env
+    TZ: ${TZ:-America/La_Paz}
+    ASPNETCORE_ENVIRONMENT: Production
+    MySqlServerVersion: 10.11.0-mariadb
+    Jwt__Key: ${JWT_KEY:?Defina JWT_KEY en .env (mínimo 32 caracteres)}
+    Jwt__Issuer: Cosmos.Seguridad
+    Jwt__Audience: Cosmos
+  healthcheck: &dotnet-salud
+    test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+    interval: 10s
+    timeout: 3s
+    start_period: 20s
+    retries: 6
+
+services:
+  # ------------------------------------------------------------------ infraestructura
+  mariadb:
+    image: mariadb:10.11
+    restart: unless-stopped
+    networks: [cosmos]
+    environment:
+      TZ: ${TZ:-America/La_Paz}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Defina MARIADB_ROOT_PASSWORD en .env}
+      DB_CLAVE_SEGURIDAD: ${DB_CLAVE_SEGURIDAD:?Defina DB_CLAVE_SEGURIDAD en .env}
+      DB_CLAVE_CATALOGO: ${DB_CLAVE_CATALOGO:?Defina DB_CLAVE_CATALOGO en .env}
+      DB_CLAVE_VENTAS: ${DB_CLAVE_VENTAS:?Defina DB_CLAVE_VENTAS en .env}
+      DB_CLAVE_PAGOS: ${DB_CLAVE_PAGOS:?Defina DB_CLAVE_PAGOS en .env}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mariadb-datos:/var/lib/mysql
+      # Solo se ejecutan con el volumen vacío (primer arranque): bases + un usuario por servicio.
+      - ./docker/mariadb:/docker-entrypoint-initdb.d:ro
+      - ./db:/cosmos/db:ro
+    ports:
+      # Solo desde esta máquina y en 3307 (el 3306 es de XAMPP). Para pruebas y consultas.
+      - "127.0.0.1:${COSMOS_PUERTO_MARIADB:-3307}:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    restart: unless-stopped
+    networks: [cosmos]
+    environment:
+      TZ: ${TZ:-America/La_Paz}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USUARIO:?Defina RABBITMQ_USUARIO en .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_CLAVE:?Defina RABBITMQ_CLAVE en .env}
+    volumes:
+      - rabbitmq-datos:/var/lib/rabbitmq
+    ports:
+      # Panel de administración solo en 127.0.0.1 (el 15672 lo ocupa un RabbitMQ local). AMQP no se publica.
+      - "127.0.0.1:${COSMOS_PUERTO_RABBITMQ_PANEL:-15673}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 10
+
+  # Para Cosmos.Reportes (todavía no existe). No arranca salvo con: docker compose --profile reportes up -d
+  mongodb:
+    image: mongo:7
+    profiles: [reportes]
+    restart: unless-stopped
+    networks: [cosmos]
+    environment:
+      TZ: ${TZ:-America/La_Paz}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USUARIO:-cosmos}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_CLAVE:-cambiar-mongo}
+    volumes:
+      - mongodb-datos:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ------------------------------------------------------------------ microservicios (sin puertos publicados)
+  seguridad:
+    <<: *dotnet
+    build: { context: ., dockerfile: src/Cosmos.Seguridad/Dockerfile }
+    image: cosmos/seguridad
+    environment:
+      <<: *dotnet-env
+      ConnectionStrings__Seguridad: Server=mariadb;Port=3306;Database=db_cosmos_seguridad;User=cosmos_seguridad;Password=${DB_CLAVE_SEGURIDAD}
+      SeedAdmin__Password: ${ADMIN_CLAVE:?Defina ADMIN_CLAVE en .env}
+    depends_on:
+      mariadb: { condition: service_healthy }
+
+  catalogo:
+    <<: *dotnet
+    build: { context: ., dockerfile: src/Cosmos.Catalogo/Dockerfile }
+    image: cosmos/catalogo
+    environment:
+      <<: *dotnet-env
+      ConnectionStrings__Catalogo: Server=mariadb;Port=3306;Database=db_cosmos_catalogo;User=cosmos_catalogo;Password=${DB_CLAVE_CATALOGO}
+    depends_on:
+      mariadb: { condition: service_healthy }
+
+  ventas:
+    <<: *dotnet
+    build: { context: ., dockerfile: src/Cosmos.Ventas/Dockerfile }
+    image: cosmos/ventas
+    environment:
+      <<: *dotnet-env
+      ConnectionStrings__Ventas: Server=mariadb;Port=3306;Database=db_cosmos_ventas;User=cosmos_ventas;Password=${DB_CLAVE_VENTAS}
+      Servicios__Catalogo: http://catalogo:8080/
+      RabbitMq__Uri: amqp://${RABBITMQ_USUARIO}:${RABBITMQ_CLAVE}@rabbitmq:5672/
+      Reservas__MinutosExpiracion: ${RESERVAS_MINUTOS_EXPIRACION:-15}
+      Reservas__IntervaloLimpiezaSegundos: ${RESERVAS_INTERVALO_LIMPIEZA_SEGUNDOS:-30}
+    depends_on:
+      mariadb: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  pagos:
+    <<: *dotnet
+    build: { context: ., dockerfile: src/Cosmos.Pagos/Dockerfile }
+    image: cosmos/pagos
+    environment:
+      <<: *dotnet-env
+      ConnectionStrings__Pagos: Server=mariadb;Port=3306;Database=db_cosmos_pagos;User=cosmos_pagos;Password=${DB_CLAVE_PAGOS}
+      Servicios__Ventas: http://ventas:8080/
+      RabbitMq__Uri: amqp://${RABBITMQ_USUARIO}:${RABBITMQ_CLAVE}@rabbitmq:5672/
+      Pasarela__Activa: ${PASARELA_ACTIVA:-Simulada}
+      Pasarela__Libelula__AppKey: ${LIBELULA_APPKEY:-}
+      # El aviso de pago lo hace Pagos DESDE la red interna: va al gateway por su nombre.
+      Pasarela__CallbackUrl: http://gateway:8080/api/pasarela/callback
+      # El enlace del simulador y el contenido del QR los abre el NAVEGADOR: dirección pública.
+      Pasarela__UrlPublicaSimulada: ${COSMOS_URL_PUBLICA_GATEWAY:-http://localhost:5000}
+      Pasarela__UrlRetorno: ${COSMOS_URL_PUBLICA_FRONTEND:-http://localhost:8080}/consultas/mis-boletos
+    depends_on:
+      mariadb: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ entrada pública
+  gateway:
+    <<: *dotnet
+    build: { context: ., dockerfile: src/Cosmos.Gateway/Dockerfile }
+    image: cosmos/gateway
+    environment:
+      <<: *dotnet-env
+      # Destinos de ocelot.json por nombre lógico -> contenedor:puerto en la red interna.
+      Servicios__seguridad: seguridad:8080
+      Servicios__catalogo: catalogo:8080
+      Servicios__ventas: ventas:8080
+      Servicios__pagos: pagos:8080
+      Gateway__UrlPublica: ${COSMOS_URL_PUBLICA_GATEWAY:-http://localhost:5000}
+      # CORS: el origen del frontend en Docker y el de `ng serve` (desarrollo contra este mismo gateway).
+      Cors__Origenes__0: ${COSMOS_URL_PUBLICA_FRONTEND:-http://localhost:8080}
+      Cors__Origenes__1: http://localhost:4200
+    ports:
+      - "${COSMOS_PUERTO_GATEWAY:-5000}:8080"
+    depends_on:
+      seguridad: { condition: service_healthy }
+      catalogo: { condition: service_healthy }
+      ventas: { condition: service_healthy }
+      pagos: { condition: service_healthy }
+
+  frontend:
+    build: { context: ./frontend }
+    image: cosmos/frontend
+    restart: unless-stopped
+    networks: [cosmos]
+    environment:
+      TZ: ${TZ:-America/La_Paz}
+      # Dirección del gateway que usará el NAVEGADOR (se escribe en config.json al arrancar).
+      COSMOS_API_URL: ${COSMOS_URL_PUBLICA_GATEWAY:-http://localhost:5000}
+    ports:
+      - "${COSMOS_PUERTO_FRONTEND:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/config.json"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      gateway: { condition: service_healthy }
+
+networks:
+  cosmos:
+    name: cosmos
+
+volumes:
+  mariadb-datos:
+  rabbitmq-datos:
+  mongodb-datos:

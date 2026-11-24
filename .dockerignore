@@ -1,0 +1,13 @@
+# Contexto de construcción de las imágenes .NET (la raíz del repositorio).
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+.git/
+tests/
+scripts/
+docker/
+frontend/
+*.md
+.env
+.env.*

@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
-import { API_URL } from '../../../environments/environment';
+import { configuracion } from '../../../environments/environment';
 import { AuthService } from './auth.service';
 
 /**
@@ -11,8 +11,8 @@ import { AuthService } from './auth.service';
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
-  const alGateway = req.url.startsWith(API_URL);
-  const esLogin = req.url === `${API_URL}/api/auth/login`;
+  const alGateway = req.url.startsWith(configuracion.apiUrl);
+  const esLogin = req.url === `${configuracion.apiUrl}/api/auth/login`;
 
   const token = alGateway && !esLogin ? auth.token() : null;
   const peticion = token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;

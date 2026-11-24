@@ -1,0 +1,6 @@
+# Los scripts que corren dentro de contenedores Linux deben tener fin de línea LF:
+# con CRLF (lo habitual en Windows), bash falla con "$'\r': command not found".
+*.sh       text eol=lf
+*.conf     text eol=lf
+Dockerfile text eol=lf
+*.yml      text eol=lf

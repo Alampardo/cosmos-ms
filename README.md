@@ -20,9 +20,115 @@ frontend/                      ← Angular 19 (:4200), habla SOLO con el gateway
 tests/
   Cosmos.Ventas.Tests/         ← concurrencia y eventos del SAGA, contra MySQL real
   Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y pasarela Libélula
+scripts/
+  e2e-saga.ps1                 ← prueba de punta a punta del SAGA con RabbitMQ real (por el gateway)
+docker/mariadb/                ← inicialización del contenedor de MariaDB (bases + usuarios)
+docker-compose.yml, .env.example
 ```
 
-## Levantar los servicios
+Se puede correr **con Docker** (todo con un comando) o **sin Docker** (para desarrollar, con XAMPP).
+
+## Con Docker
+
+Requisitos (Windows): **WSL2** (`wsl --install` en PowerShell como administrador y reiniciar; la
+virtualización debe estar activa en la BIOS) y **Docker Desktop** con el motor WSL2. Comprobar con
+`docker run hello-world`. Toda la pila ocupa unos 2–3 GB de memoria.
+
+```
+copy .env.example .env          (solo la primera vez; en un servidor, cambiar TODAS las claves)
+docker compose up -d --build
+```
+
+| Qué | Dónde |
+|---|---|
+| Frontend | http://localhost:8080 (admin / `ADMIN_CLAVE` del .env) |
+| Gateway (única API pública) | http://localhost:5000 |
+| Panel de RabbitMQ | http://127.0.0.1:15673 (`RABBITMQ_USUARIO` / `RABBITMQ_CLAVE`) |
+| MariaDB (solo para pruebas e inspección) | 127.0.0.1:3307, root / `MARIADB_ROOT_PASSWORD` |
+
+`docker compose ps` muestra el estado de salud de cada contenedor; `docker compose logs -f ventas`, los
+registros de un servicio; `docker compose down` los detiene (los datos quedan en los volúmenes) y
+`docker compose down -v` borra también los datos (el próximo arranque vuelve a crear las bases).
+
+**Qué hay en cada contenedor**
+
+- Los cuatro microservicios y el gateway: Dockerfile de **dos etapas** (compila con la imagen del SDK
+  de .NET 9 y ejecuta sobre la imagen de runtime de ASP.NET, sin SDK), usuario sin privilegios,
+  escuchan en el 8080 interno y tienen verificación de salud (`GET /health`).
+- El frontend: compila con Node y lo sirve **Nginx** (rutas de la SPA a `index.html`).
+- **MariaDB 10.11** (el mismo motor que XAMPP, con versión con soporte; 10.4 ya no lo tiene),
+  **RabbitMQ 4.1** con el panel de administración y **MongoDB 7** solo con el perfil `reportes`
+  (`docker compose --profile reportes up -d`), que no arranca por defecto porque todavía ningún
+  servicio lo usa: se activará con Cosmos.Reportes.
+
+**Red y puertos.** Todos los contenedores están en la red `cosmos` y se llaman por el nombre del
+servicio (`mariadb`, `rabbitmq`, `ventas`…). **Solo el gateway (5000) y el frontend (8080) publican
+puertos**: los microservicios no son accesibles desde fuera. MariaDB y el panel de RabbitMQ se publican
+únicamente en `127.0.0.1` y en puertos distintos de los de XAMPP (3306) y de un RabbitMQ local (15672).
+Con Docker levantado no se pueden correr a la vez los servicios locales: los dos usan el 5000.
+
+**Arranque ordenado.** Cada contenedor tiene verificación de salud. Los microservicios esperan a que su
+base (y RabbitMQ, en Ventas y Pagos) esté sana; el gateway espera a los cuatro microservicios y el
+frontend al gateway. La primera vez, MariaDB ejecuta `docker/mariadb/*.sh` con el volumen vacío: crea
+las cuatro bases con los mismos scripts de `db/` (forzando utf8mb4, porque el cliente de MariaDB usa
+latin1 por defecto y los datos tienen tildes) y un usuario por servicio.
+
+**Una base por servicio con un solo MariaDB.** Un solo contenedor (no cuatro instancias) con las cuatro
+bases, pero cada servicio entra con su propio usuario (`cosmos_ventas`…) que solo tiene `SELECT, INSERT,
+UPDATE, DELETE` sobre **su** base: Ventas no puede leer la base de Pagos. El esquema lo crean los scripts
+como root; los servicios no tienen permiso para modificarlo.
+
+**Configuración: todo por variables de entorno.** Nada de direcciones en el código: cadenas de conexión
+(`ConnectionStrings__Ventas`), RabbitMQ (`RabbitMq__Uri`), direcciones entre servicios
+(`Servicios__Catalogo`), destinos del gateway (`Servicios__ventas=ventas:8080`; en `ocelot.json` los
+destinos se escriben por nombre lógico y el gateway los resuelve al arrancar), la clave JWT, la pasarela.
+Los `appsettings.json` conservan los valores de desarrollo (localhost), así que **sin Docker todo sigue
+igual**; en Docker las variables los reemplazan.
+
+**Direcciones internas y públicas.** Algunas direcciones las usa un servicio dentro de la red y otras el
+**navegador**, que no conoce los nombres de los contenedores:
+
+| Para qué | Quién la usa | Valor en Docker |
+|---|---|---|
+| Destinos del gateway, Ventas → Catálogo, Pagos → Ventas | servicios | `http://catalogo:8080/`… |
+| Aviso de pago de la pasarela (callback) | Pagos | `http://gateway:8080/api/pasarela/callback` |
+| API del frontend (`config.json`) | navegador | `COSMOS_URL_PUBLICA_GATEWAY` (http://localhost:5000) |
+| Enlace al simulador de pago y contenido del QR | navegador | `COSMOS_URL_PUBLICA_GATEWAY` |
+| Origen permitido por CORS en el gateway | navegador | `COSMOS_URL_PUBLICA_FRONTEND` (http://localhost:8080) |
+
+**Frontend: la misma imagen en cualquier entorno.** Angular compila el código a archivos estáticos, que
+no pueden leer variables de entorno. Por eso la dirección del gateway no se compila: la aplicación la
+lee al arrancar de `/config.json`, y el contenedor de Nginx escribe ese archivo con `COSMOS_API_URL`. En
+un servidor basta cambiar `COSMOS_URL_PUBLICA_GATEWAY` y `COSMOS_URL_PUBLICA_FRONTEND` en el `.env`.
+
+**Por qué la zona horaria (`TZ=America/La_Paz` en todos los contenedores, MariaDB incluido).** Los
+contenedores corren en UTC por defecto, pero el sistema trabaja con la hora local de Bolivia (UTC-4):
+el código usa `DateTime.Now` para decidir si un viaje ya salió, cuándo vence una reserva (15 minutos) o
+si un pago llegó tarde, y la base usa `NOW()` en las consultas de vencimiento. Las horas de salida de los
+horarios ("08:00") también son hora local. Sin la variable, un contenedor creería que son 4 horas más
+tarde: rechazaría como "en el pasado" un viaje de hoy a las 10:00 programado a las 7:00, y la base y los
+servicios no coincidirían en qué reservas vencieron. Con `TZ` igual en todos (.NET y MariaDB la toman
+del sistema operativo del contenedor), las horas coinciden con las de desarrollo en Windows.
+
+**Pruebas con Docker**
+
+- Punta a punta del SAGA contra el RabbitMQ del contenedor (escenario de pago tardío con reservas de
+  1 minuto):
+  ```powershell
+  $env:RESERVAS_MINUTOS_EXPIRACION = 1; $env:RESERVAS_INTERVALO_LIMPIEZA_SEGUNDOS = 5
+  docker compose up -d ventas          # recrea solo Ventas con reservas de 1 minuto
+  .\scripts\e2e-saga.ps1
+  ```
+  Los valores por defecto del script son los de `.env.example`; si los cambió, pase `-RabbitClave`,
+  `-AdminClave`, etc. Para volver a 15 minutos: abrir otra terminal (sin esas variables) y
+  `docker compose up -d ventas`.
+- Pruebas automáticas contra el MariaDB del contenedor (usan root para crear sus bases de prueba):
+  ```powershell
+  $env:COSMOS_TEST_MYSQL = "Server=127.0.0.1;Port=3307;User=root;Password=<MARIADB_ROOT_PASSWORD>;"
+  dotnet test
+  ```
+
+## Sin Docker (desarrollo)
 
 1. Encender MySQL en XAMPP (localhost:3306, root sin contraseña) y **RabbitMQ**
    (localhost:5672, `guest`/`guest`; consola web en http://localhost:15672 con el plugin
@@ -56,6 +162,11 @@ tests/
    ```
    dotnet test
    ```
+6. Punta a punta del SAGA (los cinco procesos + RabbitMQ local; para el escenario de pago tardío,
+   arrancar Ventas con `Reservas__MinutosExpiracion=1`):
+   ```
+   powershell -File scripts\e2e-saga.ps1 -RabbitPanel http://localhost:15672 -RabbitUsuario guest -RabbitClave guest
+   ```
 
 Al arrancar Seguridad, si la tabla `usuario` está vacía se crea el admin
 (`admin` / `Admin123*`, configurable en `appsettings.json` → `SeedAdmin`).
@@ -68,9 +179,10 @@ Obtenga un token con `POST :5000/api/auth/login` y envíelo como
 
 Dos partes: la administración (catálogo y seguridad) y el flujo completo de venta.
 
-- **Solo el gateway.** La única dirección del backend es `API_URL` en
-  `src/environments/environment.ts` (`http://localhost:5000`). Ningún componente arma URLs: los
-  servicios usan `api('/api/...')`.
+- **Solo el gateway.** La única dirección del backend es `configuracion.apiUrl` en
+  `src/environments/environment.ts`, que se lee al arrancar de `/config.json` (en desarrollo,
+  `public/config.json` con `http://localhost:5000`; en Docker lo escribe Nginx). Ningún componente arma
+  URLs: los servicios usan `api('/api/...')`.
 - **Sesión.** El login (`POST /api/auth/login`) guarda el JWT en `localStorage`. Un interceptor lo
   agrega a cada petición al gateway; si llega un **401** (token vencido o alterado) cierra la sesión
   y vuelve al login con el aviso "Su sesión expiró". La sesión también se cierra sola cuando vence el

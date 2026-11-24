@@ -1,4 +1,5 @@
 using System.Text;
+using Cosmos.Gateway;
 using Microsoft.IdentityModel.Tokens;
 using Ocelot.DependencyInjection;
 using Ocelot.Middleware;
@@ -6,7 +7,9 @@ using Ocelot.Middleware;
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Rutas (ocelot.json) ----------
-builder.Configuration.AddJsonFile("ocelot.json", optional: false, reloadOnChange: true);
+// Los destinos se escriben por nombre lógico y se resuelven con la sección Servicios
+// (appsettings.json en desarrollo; variables de entorno en Docker). Ver RutasOcelot.
+builder.Configuration.AgregarRutasOcelot(builder.Configuration, Path.Combine(builder.Environment.ContentRootPath, "ocelot.json"));
 
 // ---------- Autenticación: valida el JWT emitido por Cosmos.Seguridad ----------
 // Solo autentica. La autorización (permisos) la sigue haciendo cada microservicio, así cada servicio
