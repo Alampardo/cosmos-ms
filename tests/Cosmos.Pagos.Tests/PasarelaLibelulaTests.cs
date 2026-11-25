@@ -26,11 +26,12 @@ public class PasarelaLibelulaTests
             "https://cosmos.bo/api/pasarela/callback", "https://cosmos.bo/retorno"));
 
         Assert.Equal(HttpMethod.Post, http.Metodo);
-        Assert.Equal("https://api.libelula.bo/rest/deuda/registrar", http.Url);
+        Assert.Equal("http://www.todotix.com:10888/rest/deuda/registrar", http.Url); // ambiente de testing por defecto
         var j = JsonDocument.Parse(http.Cuerpo!).RootElement;
         Assert.Equal("clave-prueba", j.GetProperty("appkey").GetString());
         Assert.Equal("CSM-PAG-1", j.GetProperty("identificador").GetString());
-        Assert.Equal("https://cosmos.bo/api/pasarela/callback", j.GetProperty("callback_url").GetString());
+        // Libélula solo agrega transaction_id al avisar: el identificador viaja en el propio callback_url.
+        Assert.Equal("https://cosmos.bo/api/pasarela/callback?identificador=CSM-PAG-1", j.GetProperty("callback_url").GetString());
         Assert.Equal("https://cosmos.bo/retorno", j.GetProperty("url_retorno").GetString());
         Assert.Equal("BOB", j.GetProperty("moneda").GetString());
         Assert.Equal("ana@correo.bo", j.GetProperty("email_cliente").GetString());
@@ -57,23 +58,40 @@ public class PasarelaLibelulaTests
     }
 
     [Theory]
-    [InlineData("""{ "error": false, "pagado": true, "monto_pagado": "240.00" }""", EstadoTransaccion.Pagada, 240.0)]
-    [InlineData("""{ "error": 0, "pagado": 0, "estado": "PENDIENTE" }""", EstadoTransaccion.Pendiente, null)]
-    [InlineData("""{ "error": 0, "pagado": false, "estado": "anulado" }""", EstadoTransaccion.Rechazada, null)]
-    public async Task Verificar_traduce_el_estado_de_la_deuda(string respuesta, EstadoTransaccion esperado, double? monto)
+    // Respuesta de CONSULTAR PAGOS (guía v2.7): solo lista pagos efectivos, con identificador y transacción.
+    [InlineData("""{ "error": 0, "mensaje": "1 pagos encontrados.", "datos": [ { "identificador": "CSM-PAG-1", "id_transaccion": "TX-77", "fecha_pago": "2026-11-25 10:15:30", "monto_pagado": 240, "forma_pago": "QR SIMPLE" } ] }""",
+        EstadoTransaccion.Pagada, 240.0)]
+    [InlineData("""{ "error": 0, "mensaje": "0 pagos encontrados.", "datos": [] }""", EstadoTransaccion.Pendiente, null)]
+    // Otro cobro pagado, o el mismo identificador con OTRA transacción: no cuenta.
+    [InlineData("""{ "error": 0, "datos": [ { "identificador": "CSM-PAG-9", "id_transaccion": "TX-77", "monto_pagado": "240.00" }, { "identificador": "CSM-PAG-1", "id_transaccion": "TX-OTRA", "monto_pagado": "240.00" } ] }""",
+        EstadoTransaccion.Pendiente, null)]
+    public async Task Verificar_busca_el_pago_en_consultar_pagos(string respuesta, EstadoTransaccion esperado, double? monto)
     {
         var http = new HttpFalso(respuesta);
-        var estado = await Crear(http, "x").VerificarAsync("CSM-PAG-1", "TX-77");
+        var registrado = new DateTime(2026, 11, 25, 10, 0, 0);
+        var estado = await Crear(http, "x").VerificarAsync("CSM-PAG-1", "TX-77", registrado);
         Assert.Equal(esperado, estado.Estado);
         Assert.Equal(monto is null ? null : (decimal)monto, estado.MontoPagado);
-        Assert.Equal("CSM-PAG-1", JsonDocument.Parse(http.Cuerpo!).RootElement.GetProperty("identificador").GetString());
+        if (esperado == EstadoTransaccion.Pagada) Assert.Equal(new DateTime(2026, 11, 25, 10, 15, 30), estado.FechaPago);
+
+        Assert.Equal("http://www.todotix.com:10888/rest/deuda/consultar_pagos", http.Url);
+        var j = JsonDocument.Parse(http.Cuerpo!).RootElement;
+        Assert.Equal("x", j.GetProperty("appkey").GetString());
+        Assert.Equal("2026-11-24 10:00:00", j.GetProperty("fecha_inicial").GetString()); // un día antes del registro
+    }
+
+    [Fact]
+    public async Task Verificar_con_error_de_Libelula_no_acredita_sino_que_falla()
+    {
+        var http = new HttpFalso("""{ "error": 1, "mensaje": "appkey inválida" }""");
+        await Assert.ThrowsAsync<ServicioExternoException>(() => Crear(http, "x").VerificarAsync("CSM-PAG-1", "TX-77", DateTime.Now));
     }
 
     private static SolicitudCobro Solicitud() => new("CSM-PAG-2", "x", 10m, "BOB", new ClienteCobro("1", "A", "B", null),
         [new LineaCobro("x", 1, 10m, 0m)], "https://c/cb", "https://c/r");
 
     private static PasarelaLibelula Crear(HttpFalso http, string appKey) =>
-        new(new HttpClient(http) { BaseAddress = new Uri("https://api.libelula.bo/") },
+        new(new HttpClient(http) { BaseAddress = new Uri(new LibelulaOptions().BaseUrl) },
             Options.Create(new LibelulaOptions { AppKey = appKey }), NullLogger<PasarelaLibelula>.Instance);
 
     private sealed class HttpFalso(string respuesta) : HttpMessageHandler

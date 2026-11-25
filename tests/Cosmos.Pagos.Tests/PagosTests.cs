@@ -79,14 +79,23 @@ public class PagosTests(PagosFactory app) : IClassFixture<PagosFactory>
         var (pago, _) = await NuevoPago(60m);
         var identificador = pago.GetProperty("identificador").GetString();
 
-        // Cualquiera puede llamar al callback público, incluso con un transaction_id inventado.
-        var aviso = await app.Anonimo().GetAsync($"/api/pasarela/callback?transaction_id=FALSO-123&identificador={identificador}");
+        var idTransaccion = pago.GetProperty("idTransaccion").GetString();
+
+        // Cualquiera puede llamar al callback público. Con los datos correctos, solo dispara la verificación:
+        // la pasarela dice que no se pagó y el pago sigue PENDIENTE.
+        var aviso = await app.Anonimo().GetAsync($"/api/pasarela/callback?transaction_id={idTransaccion}&identificador={identificador}");
         Assert.Equal(HttpStatusCode.OK, aviso.StatusCode);
         Assert.Equal("PENDIENTE", (await Leer(aviso)).GetProperty("estado").GetString());
 
+        // Con un transaction_id inventado o un identificador desconocido se descarta (200, sin pistas).
+        var falso = await app.Anonimo().GetAsync($"/api/pasarela/callback?transaction_id=FALSO-123&identificador={identificador}");
+        Assert.Equal("DESCARTADO", (await Leer(falso)).GetProperty("estado").GetString());
+        var inexistente = await app.Anonimo().GetAsync("/api/pasarela/callback?identificador=NO-EXISTE");
+        Assert.Equal(HttpStatusCode.OK, inexistente.StatusCode);
+        Assert.Equal("DESCARTADO", (await Leer(inexistente)).GetProperty("estado").GetString());
+
         Assert.Equal("PENDIENTE", await EstadoPago(pago));
         Assert.Equal(0L, await Eventos(pago));
-        Assert.Equal(HttpStatusCode.NotFound, (await app.Anonimo().GetAsync("/api/pasarela/callback?identificador=NO-EXISTE")).StatusCode);
     }
 
     [Fact]

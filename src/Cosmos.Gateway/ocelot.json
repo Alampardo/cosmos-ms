@@ -237,7 +237,7 @@
       "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ]
     },
     // PÚBLICA: pantalla de la pasarela SIMULADA (hace las veces del sitio externo de pago).
-    // Con Pasarela:Activa = Libelula responde 404.
+    // Con Pasarela:Proveedor = Libelula responde 404.
     {
       "UpstreamPathTemplate": "/pasarela-simulada/{id}", "UpstreamHttpMethod": [ "Get", "Post" ],
       "DownstreamPathTemplate": "/pasarela-simulada/{id}", "DownstreamScheme": "http",

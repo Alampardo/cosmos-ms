@@ -193,7 +193,7 @@ export interface Pago {
   identificador: string;
   idTransaccion: string | null;
   codigoRecaudacion: string | null;
-  /** Pantalla de la pasarela (la simulada se sirve por el gateway). */
+  /** Pantalla de la pasarela: la simulada (por el gateway) o la de Libélula (url_pasarela_pagos). */
   urlPasarela: string | null;
   qr: string | null;
   estado: EstadoPago;

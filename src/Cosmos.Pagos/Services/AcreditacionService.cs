@@ -21,19 +21,43 @@ public class AcreditacionService(
     IOutbox outbox,
     ILogger<AcreditacionService> logger) : IAcreditacionService
 {
-    public async Task<AvisoRecibidoDto> ProcesarAvisoAsync(string? identificador, string? idTransaccion)
+    /// <summary>Estado que se responde a un aviso inválido. HTTP 200 igual: reintentarlo no lo haría válido.</summary>
+    public const string Descartado = "DESCARTADO";
+
+    public async Task<AvisoRecibidoDto> ProcesarAvisoAsync(string? identificador, string? idTransaccion, string? remitente = null)
     {
-        if (string.IsNullOrWhiteSpace(identificador))
-            throw new BadRequestException("Falta el identificador.");
-        var pago = await pagos.BuscarPorIdentificadorAsync(identificador)
-                   ?? throw new NotFoundException("Identificador desconocido.");
+        identificador = string.IsNullOrWhiteSpace(identificador) ? null : identificador.Trim();
+        idTransaccion = string.IsNullOrWhiteSpace(idTransaccion) ? null : idTransaccion.Trim();
 
-        if (!string.IsNullOrEmpty(idTransaccion) && pago.IdTransaccion is not null && idTransaccion != pago.IdTransaccion)
-            logger.LogWarning("Aviso para {Identificador} con transaction_id {Recibido} distinto del registrado {Registrado}; " +
-                              "se verifica con el registrado.", identificador, idTransaccion, pago.IdTransaccion);
+        AvisoRecibidoDto Descartar(string motivo)
+        {
+            logger.LogWarning("Aviso de pasarela DESCARTADO ({Motivo}): identificador={Identificador} transaction_id={IdTransaccion} remitente={Remitente}",
+                motivo, identificador, idTransaccion, remitente);
+            return new AvisoRecibidoDto(identificador ?? "", Descartado);
+        }
 
+        if (identificador is null && idTransaccion is null) return Descartar("sin identificador ni transaction_id");
+
+        // 1. El identificador debe ser un cobro nuestro (o, si no vino, la transacción que nos dio la pasarela).
+        var pago = identificador is not null
+            ? await pagos.BuscarPorIdentificadorAsync(identificador)
+            : await pagos.BuscarPorTransaccionAsync(idTransaccion!);
+        if (pago is null) return Descartar("identificador desconocido");
+
+        // 2. La transacción del aviso debe ser la que devolvió la pasarela al registrar ese cobro.
+        if (idTransaccion is not null && idTransaccion != pago.IdTransaccion)
+            return Descartar($"transaction_id distinto del registrado para {pago.Identificador}");
+
+        // 3. Ya resuelto (aviso repetido, o la consulta del frontend llegó antes): no se hace nada.
+        if (!pago.EsperaPasarela)
+        {
+            logger.LogInformation("Aviso repetido para {Identificador}: el pago ya está {Estado}.", pago.Identificador, pago.Estado);
+            return new AvisoRecibidoDto(pago.Identificador, pago.Estado.ToString());
+        }
+
+        // 4. Recién ahora se pregunta a la pasarela; el monto se compara dentro de VerificarAsync.
         var verificado = await VerificarAsync(pago.IdPago, "callback");
-        return new AvisoRecibidoDto(identificador, verificado.Estado.ToString());
+        return new AvisoRecibidoDto(pago.Identificador, verificado.Estado.ToString());
     }
 
     public async Task<Pago> VerificarAsync(int idPago, string origen)
@@ -42,7 +66,7 @@ public class AcreditacionService(
         if (!actual.EsperaPasarela) return actual; // ya resuelto: avisos repetidos no hacen nada
 
         // Consulta a la pasarela FUERA de la transacción (es una llamada de red).
-        var estado = await pasarela.VerificarAsync(actual.Identificador, actual.IdTransaccion);
+        var estado = await pasarela.VerificarAsync(actual.Identificador, actual.IdTransaccion, actual.FechaCreacion);
 
         var publicar = false;
         await using (var tx = await uow.IniciarTransaccionAsync())

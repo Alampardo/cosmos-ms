@@ -35,7 +35,12 @@ public interface IAcreditacionService
     /// Aviso (callback) de la pasarela. No se confía en el contenido: solo identifica el pago y
     /// dispara <see cref="VerificarAsync"/>.
     /// </summary>
-    Task<AvisoRecibidoDto> ProcesarAvisoAsync(string? identificador, string? idTransaccion);
+    /// <summary>
+    /// Aviso (callback) de la pasarela. Nunca acredita por sí mismo: si es válido dispara la verificación
+    /// contra la pasarela; si no (identificador desconocido, transacción que no coincide), se registra en el
+    /// log y se descarta.
+    /// </summary>
+    Task<AvisoRecibidoDto> ProcesarAvisoAsync(string? identificador, string? idTransaccion, string? remitente = null);
 }
 
 public interface IDevolucionService

@@ -143,7 +143,7 @@ $pago1 = $cobro.D
 Verificar ($cobro.S -eq 201 -and $pago1.monto -eq $r1.total) "Cobro de Bs $($pago1.monto): lo dicta Ventas, no el cliente (que mandó monto=1)"
 Verificar ((Api POST "$Gateway/api/pagos" $pas @{ idReserva = $r1.idReserva }).D.idPago -eq $pago1.idPago) 'Pedir el cobro otra vez devuelve el mismo pago'
 $aviso = Api GET "$Gateway/api/pasarela/callback?transaction_id=FALSO&identificador=$($pago1.identificador)" $null
-Verificar ($aviso.S -eq 200 -and $aviso.D.estado -eq 'PENDIENTE') 'Un aviso falso al callback público no confirma nada (Pagos verifica con la pasarela)'
+Verificar ($aviso.S -eq 200 -and $aviso.D.estado -eq 'DESCARTADO' -and (Api GET "$Gateway/api/pagos/$($pago1.idPago)" $pas).D.estado -eq 'PENDIENTE') 'Un aviso falso al callback público se descarta y no confirma nada'
 $pagar = Api POST "$Gateway$(RutaSimulador $pago1)/pagar" $null $null "monto=$($pago1.monto)"
 Verificar ($pagar.S -eq 200 -and $pagar.T -match 'Aviso enviado al comercio: HTTP 200') 'El cliente paga en la pasarela simulada y ella avisa al callback'
 $confirmada = Esperar { $x = (Api GET "$Gateway/api/reservas/$($r1.idReserva)" $pas).D; if ($x.idVenta) { $x } }

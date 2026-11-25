@@ -65,8 +65,9 @@ public class DevolucionesController(IDevolucionService devoluciones) : Controlle
 
 /// <summary>
 /// Aviso de la pasarela (Libélula o la simulada). PÚBLICO, sin JWT: lo llama un servidor externo.
-/// Formato de Libélula: ?transaction_id=...&amp;identificador=... por GET o POST. El aviso no prueba
-/// nada: solo dispara la verificación contra la pasarela.
+/// Libélula agrega ?transaction_id=... al callback_url, que ya lleva el identificador del cobro; la
+/// simulada manda los dos. El aviso no prueba nada: solo dispara la verificación contra la pasarela.
+/// Un aviso inválido responde 200 con estado DESCARTADO y queda en el log.
 /// </summary>
 [ApiController]
 [Route("api/pasarela/callback")]
@@ -77,5 +78,5 @@ public class PasarelaCallbackController(IAcreditacionService acreditacion) : Con
     public async Task<ActionResult<AvisoRecibidoDto>> Aviso(
         [FromQuery(Name = "transaction_id")] string? transactionId,
         [FromQuery(Name = "identificador")] string? identificador) =>
-        Ok(await acreditacion.ProcesarAvisoAsync(identificador, transactionId));
+        Ok(await acreditacion.ProcesarAvisoAsync(identificador, transactionId, HttpContext.Connection.RemoteIpAddress?.ToString()));
 }

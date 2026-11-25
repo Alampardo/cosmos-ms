@@ -2,7 +2,7 @@ namespace Cosmos.Pagos.Pasarelas;
 
 /// <summary>
 /// Abstracción de la pasarela de pagos. El resto del servicio (controladores, servicios) depende
-/// solo de esta interfaz; la implementación activa se elige por configuración (Pasarela:Activa).
+/// solo de esta interfaz; la implementación activa se elige por configuración (Pasarela:Proveedor).
 /// </summary>
 public interface IPasarelaPago
 {
@@ -16,7 +16,8 @@ public interface IPasarelaPago
     /// Pregunta a la pasarela el estado REAL de la transacción. Es la única fuente de verdad: un aviso
     /// (callback) solo dispara esta verificación, nunca se da por bueno su contenido.
     /// </summary>
-    Task<EstadoCobro> VerificarAsync(string identificador, string? idTransaccion, CancellationToken ct = default);
+    /// <param name="registrado">Cuándo se registró el cobro (Libélula consulta los pagos por rango de fechas).</param>
+    Task<EstadoCobro> VerificarAsync(string identificador, string? idTransaccion, DateTime registrado, CancellationToken ct = default);
 }
 
 public record ClienteCobro(string Documento, string Nombres, string Apellidos, string? Email);
@@ -44,8 +45,9 @@ public record EstadoCobro(EstadoTransaccion Estado, decimal? MontoPagado, DateTi
 public class PasarelaOptions
 {
     public const string Seccion = "Pasarela";
-    /// <summary>Simulada | Libelula.</summary>
-    public string Activa { get; set; } = "Simulada";
+    /// <summary>Simulada (por defecto) | Libelula.</summary>
+    public string Proveedor { get; set; } = "Simulada";
+    public bool EsSimulada => Proveedor.Equals("Simulada", StringComparison.OrdinalIgnoreCase);
     /// <summary>URL pública (gateway) a la que la pasarela avisa: .../api/pasarela/callback</summary>
     public string CallbackUrl { get; set; } = "http://localhost:5000/api/pasarela/callback";
     /// <summary>Página del frontend a la que la pasarela devuelve al cliente.</summary>
@@ -57,12 +59,16 @@ public class PasarelaOptions
 public class LibelulaOptions
 {
     public const string Seccion = "Pasarela:Libelula";
-    public string BaseUrl { get; set; } = "https://api.libelula.bo/";
+    /// <summary>Variable de entorno con la appkey. Nunca se escribe en appsettings ni en el repositorio.</summary>
+    public const string VariableAppKey = "LIBELULA_APPKEY";
+    /// <summary>Por defecto, el ambiente de TESTING de Libélula. Producción: https://api.todotix.com/</summary>
+    public string BaseUrl { get; set; } = "http://www.todotix.com:10888/";
+    /// <summary>Se carga de la variable de entorno LIBELULA_APPKEY (ver Program.cs), no de appsettings.</summary>
     public string AppKey { get; set; } = "";
     public string RutaRegistrar { get; set; } = "rest/deuda/registrar";
     /// <summary>
-    /// Consulta del estado de una deuda por identificador. La especificación recibida no la incluye:
-    /// CONFIRMAR la ruta y los campos con la documentación de Libélula antes de activar esta pasarela.
+    /// CONSULTAR PAGOS de la guía de integración de Libélula (v2.7): pagos recibidos entre dos fechas,
+    /// cada uno con su identificador, id_transaccion y monto_pagado. Es la consulta documentada.
     /// </summary>
-    public string RutaConsultar { get; set; } = "rest/deuda/consultar_deudas/por_identificador";
+    public string RutaConsultar { get; set; } = "rest/deuda/consultar_pagos";
 }

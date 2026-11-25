@@ -21,6 +21,7 @@ public interface IPagoRepository
     /// </summary>
     Task<Pago?> BloquearAsync(int id);
     Task<Pago?> BuscarPorIdentificadorAsync(string identificador);
+    Task<Pago?> BuscarPorTransaccionAsync(string idTransaccion);
     /// <summary>Pago PENDIENTE o CONFIRMADO de la reserva (a lo sumo uno, por uq_pago_reserva_activa).</summary>
     Task<Pago?> ObtenerActivoPorReservaAsync(int idReserva);
     Task<List<Pago>> ListarAsync(int? idUsuario, int? idReserva, EstadoPago? estado);
