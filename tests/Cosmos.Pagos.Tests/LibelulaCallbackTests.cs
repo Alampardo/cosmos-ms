@@ -68,6 +68,29 @@ public class LibelulaCallbackTests(LibelulaFactory app) : IClassFixture<Libelula
     }
 
     [Fact]
+    public async Task Callback_acepta_como_transaction_id_el_identificador_o_el_id_de_Libelula()
+    {
+        // Como lo manda Libélula en producción, pero sin el identificador en la URL: transaction_id=CSM-PAG-…
+        var (p1, _) = await NuevoPago(30m);
+        var id1 = p1.GetProperty("identificador").GetString()!;
+        app.Libelula.Pagar(id1);
+        Assert.Equal("CONFIRMADO", await Avisar($"/api/pasarela/callback?transaction_id={id1}"));
+
+        // Con el id_transaccion que devolvió REGISTRAR DEUDA (lo que describe la guía v2.7).
+        var (p2, _) = await NuevoPago(30m);
+        var id2 = p2.GetProperty("identificador").GetString()!;
+        var deuda = app.Libelula.Pagar(id2);
+        Assert.Equal("CONFIRMADO", await Avisar(app.Libelula.UrlAviso(id2, transactionId: deuda.IdTransaccion)));
+
+        // El identificador de OTRO cobro como transaction_id no vale.
+        var (p3, _) = await NuevoPago(30m);
+        var id3 = p3.GetProperty("identificador").GetString()!;
+        app.Libelula.Pagar(id3);
+        Assert.Equal("DESCARTADO", await Avisar(app.Libelula.UrlAviso(id3, transactionId: id1)));
+        Assert.Equal("PENDIENTE", await EstadoPago(p3));
+    }
+
+    [Fact]
     public async Task Callback_con_identificador_inexistente_se_descarta_sin_consultar_ni_acreditar()
     {
         var (pago, _) = await NuevoPago(50m);

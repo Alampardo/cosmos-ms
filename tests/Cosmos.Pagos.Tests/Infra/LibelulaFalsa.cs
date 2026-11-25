@@ -35,13 +35,14 @@ public class LibelulaFalsa : HttpMessageHandler
     }
 
     /// <summary>
-    /// Lo que haría Libélula tras el pago: GET al callback_url registrado agregando transaction_id.
+    /// Lo que hace Libélula tras el pago: GET al callback_url registrado agregando transaction_id. En
+    /// producción (verificado el 2026-11-25) transaction_id trae el IDENTIFICADOR de la deuda, no su id_transaccion.
     /// Devuelve la ruta relativa para llamarla en el servidor de pruebas.
     /// </summary>
     public string UrlAviso(string identificador, string? transactionId = null)
     {
         var d = Deudas[identificador];
-        var url = PasarelaLibelula.ConParametro(d.CallbackUrl, "transaction_id", transactionId ?? d.IdTransaccion);
+        var url = PasarelaLibelula.ConParametro(d.CallbackUrl, "transaction_id", transactionId ?? identificador);
         return new Uri(url).PathAndQuery;
     }
 

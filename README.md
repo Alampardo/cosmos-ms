@@ -702,6 +702,9 @@ servicios solo conocen la interfaz; la implementación se elige con **`Pasarela:
 - **El aviso (callback):** Libélula hace un `GET` al `callback_url` agregando `?transaction_id=…`. Como
   la guía no manda el identificador, Pagos lo incluye en el `callback_url` al registrar la deuda
   (`…/api/pasarela/callback?identificador=CSM-PAG-…`). Así llegan los dos.
+  En producción (probado el 25/11/2026 con un pago real) Libélula manda en `transaction_id` **el
+  identificador de la deuda** (`CSM-PAG-…`), no el `id_transaccion` que devolvió al registrarla. Pagos
+  acepta cualquiera de los dos.
 - **La verificación:** usa **CONSULTAR PAGOS** (`POST rest/deuda/consultar_pagos`, con `appkey`,
   `fecha_inicial` y `fecha_final`), el servicio de consulta que documenta la guía. Pide los pagos desde
   un día antes del registro hasta mañana y busca el que tenga **ese identificador y ese
@@ -746,7 +749,8 @@ servicios solo conocen la interfaz; la implementación se elige con **`Pasarela:
 `GET|POST /api/pasarela/callback?identificador=…&transaction_id=…` es público y cualquiera puede llamarlo.
 1. El **identificador** tiene que ser un cobro de Pagos. Si no vino, se busca el cobro por la
    transacción.
-2. El **`transaction_id`** tiene que ser el que devolvió la pasarela al registrar ese cobro.
+2. El **`transaction_id`** tiene que ser de ese cobro: el que devolvió la pasarela al registrarlo o
+   el propio identificador, que es lo que manda Libélula.
 3. Si el cobro **ya está resuelto** (aviso repetido), no se hace nada y se responde su estado.
 4. Recién entonces se **consulta a la pasarela**. Solo se acredita si informa el pago de esa
    transacción **por el mismo monto**. Si informa otro monto, el pago queda RECHAZADO (Ventas libera

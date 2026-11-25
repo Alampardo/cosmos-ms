@@ -38,14 +38,18 @@ public class AcreditacionService(
 
         if (identificador is null && idTransaccion is null) return Descartar("sin identificador ni transaction_id");
 
-        // 1. El identificador debe ser un cobro nuestro (o, si no vino, la transacción que nos dio la pasarela).
+        // 1. El identificador debe ser un cobro nuestro. Si no vino, se busca por la transacción del aviso:
+        //    la que nos dio la pasarela o, como hace Libélula en la práctica, nuestro propio identificador.
         var pago = identificador is not null
             ? await pagos.BuscarPorIdentificadorAsync(identificador)
-            : await pagos.BuscarPorTransaccionAsync(idTransaccion!);
+            : await pagos.BuscarPorTransaccionAsync(idTransaccion!) ?? await pagos.BuscarPorIdentificadorAsync(idTransaccion!);
         if (pago is null) return Descartar("identificador desconocido");
 
-        // 2. La transacción del aviso debe ser la que devolvió la pasarela al registrar ese cobro.
-        if (idTransaccion is not null && idTransaccion != pago.IdTransaccion)
+        // 2. La transacción del aviso debe corresponder a ese cobro. Libélula (producción, verificado el
+        //    2026-11-25) manda en transaction_id el IDENTIFICADOR de la deuda, no el id_transaccion que
+        //    devolvió al registrarla; se aceptan los dos. No abre nada: el pago se confirma recién en el
+        //    paso 4, consultando a la pasarela.
+        if (idTransaccion is not null && idTransaccion != pago.IdTransaccion && idTransaccion != pago.Identificador)
             return Descartar($"transaction_id distinto del registrado para {pago.Identificador}");
 
         // 3. Ya resuelto (aviso repetido, o la consulta del frontend llegó antes): no se hace nada.
