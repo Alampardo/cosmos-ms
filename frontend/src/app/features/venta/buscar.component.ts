@@ -42,7 +42,7 @@ export const duracionTexto = (min: number): string => `${Math.floor(min / 60)} h
         <label class="campo"><span>Destino</span>
           <select formControlName="idDestino">
             <option [ngValue]="null">Cualquier destino</option>
-            @for (c of ciudades(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }}</option> }
+            @for (c of destinos(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }}</option> }
           </select></label>
         <label class="campo"><span>Fecha de viaje</span><input type="date" formControlName="fecha" [min]="hoy" /></label>
         <button class="btn buscar"><app-icono nombre="buscar" /> Buscar</button>
@@ -133,16 +133,25 @@ export class BuscarViajeComponent {
     fecha: [this.hoy as string | null]
   });
 
+  /** El destino no ofrece la ciudad elegida como origen. */
+  private readonly origen = signal<number | null>(null);
+  protected readonly destinos = computed(() => this.ciudades().filter(c => c.idCiudad !== this.origen()));
+
   constructor() {
     inject(CiudadesService).listar().subscribe({
       next: c => this.ciudades.set([...c].sort((a, b) => a.nombre.localeCompare(b.nombre))),
       error: e => this.error.set(mensajeDeError(e))
+    });
+    this.form.controls.idOrigen.valueChanges.pipe(takeUntilDestroyed()).subscribe(o => {
+      this.origen.set(o);
+      if (o !== null && o === this.form.controls.idDestino.value) this.form.controls.idDestino.setValue(null);
     });
     // La búsqueda vive en la URL: al volver desde el plano se conserva (y se puede compartir el enlace).
     this.ruta.queryParamMap.pipe(takeUntilDestroyed()).subscribe(q => {
       const num = (k: string) => (q.get(k) ? Number(q.get(k)) : null);
       this.tamano = num('tamano') ?? 10;
       this.form.setValue({ idOrigen: num('origen'), idDestino: num('destino'), fecha: q.get('fecha') ?? this.hoy }, { emitEvent: false });
+      this.origen.set(num('origen'));
       this.consultar(num('pagina') ?? 1);
     });
   }
