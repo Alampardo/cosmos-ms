@@ -120,6 +120,7 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
+            logger.LogWarning(ex, "No se pudo conectar con Libélula en {Ruta}", ruta);
             throw new ServicioExternoException("Libélula no está disponible en este momento.");
         }
         using (r)
