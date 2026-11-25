@@ -39,6 +39,15 @@ copy .env.example .env          (solo la primera vez; en un servidor, cambiar TO
 docker compose up -d --build
 ```
 
+La primera compilación descarga las imágenes base y tarda unos minutos (la siguiente usa la caché).
+**Si Docker Desktop se cierra durante la compilación** (le pasó a esta máquina con 15 GB: `docker
+compose build` compila las seis imágenes a la vez y WSL2 usa por defecto la mitad de la memoria),
+compílelas de a una y después levante:
+```powershell
+foreach ($s in 'seguridad','catalogo','ventas','pagos','gateway','frontend') { docker compose build $s }
+docker compose up -d
+```
+
 | Qué | Dónde |
 |---|---|
 | Frontend | http://localhost:8080 (admin / `ADMIN_CLAVE` del .env) |
@@ -127,6 +136,26 @@ del sistema operativo del contenedor), las horas coinciden con las de desarrollo
   $env:COSMOS_TEST_MYSQL = "Server=127.0.0.1;Port=3307;User=root;Password=<MARIADB_ROOT_PASSWORD>;"
   dotnet test
   ```
+
+**Resultado de la prueba en Docker** (Docker Desktop 29.9 con WSL2, motor con 16 CPU y 7,9 GB):
+
+- **Imágenes:** los servicios .NET pesan unos 350 MB (runtime de ASP.NET + curl + la aplicación, sin
+  SDK) y el frontend con Nginx 75 MB.
+- **Arranque:** `docker compose up -d` deja los 8 contenedores sanos en unos 25 s y en orden: MariaDB y
+  RabbitMQ, después los servicios, el gateway y por último el frontend.
+- **MariaDB:**
+  - El primer arranque creó las cuatro bases y los cuatro usuarios, y las tildes llegaron bien ("Potosí").
+  - `cosmos_ventas` no puede leer `db_cosmos_pagos` (`SELECT command denied`) ni crear tablas en su base.
+- **Aislamiento de red:** desde el anfitrión los microservicios no responden; solo el gateway (5000)
+  y el frontend (8080). Dentro de la red, el gateway llega a `http://ventas:8080`.
+- **Hora:** en todos los contenedores es UTC-4 y coincide con la de Windows; `NOW()` de MariaDB también.
+- **SAGA (`scripts/e2e-saga.ps1`) contra el RabbitMQ del contenedor:** 28/28 verificaciones (pago
+  exitoso, rechazado, tardío con devolución, anulación y evento duplicado; colas y `.dlq` vacías).
+- **Recorrido en el navegador contra el frontend de Nginx (http://localhost:8080):** 35/35 pasos.
+  Incluye login, programar viaje, reservar, pagar en el simulador, boletos con QR, rechazo, vencimiento
+  con pago tardío, ventanilla y consultas. El navegador solo contactó `localhost:8080` y `localhost:5000`.
+- **Persistencia:** `docker compose down` y `up` conservan usuarios, viajes, ventas, boletos y devoluciones.
+- **Pruebas automáticas contra el MariaDB 10.11 del contenedor:** 41/41.
 
 ## Sin Docker (desarrollo)
 
