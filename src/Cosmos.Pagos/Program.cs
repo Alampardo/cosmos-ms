@@ -37,7 +37,7 @@ builder.Services.AddHttpClient<IVentasClient, VentasClient>(c =>
 // ---------- Pasarela: se elige por configuración; el resto depende solo de IPasarelaPago ----------
 builder.Services.Configure<PasarelaOptions>(builder.Configuration.GetSection(PasarelaOptions.Seccion));
 // La appkey de Libélula se lee SOLO de la variable de entorno LIBELULA_APPKEY: no está en ningún appsettings.
-var libelulaAppKey = builder.Configuration[LibelulaOptions.VariableAppKey] ?? "";
+var libelulaAppKey = builder.Configuration[LibelulaOptions.VariableAppKey]?.Trim() ?? ""; // un espacio pegado al copiarla la invalidaría
 builder.Services.Configure<LibelulaOptions>(o =>
 {
     builder.Configuration.GetSection(LibelulaOptions.Seccion).Bind(o);
