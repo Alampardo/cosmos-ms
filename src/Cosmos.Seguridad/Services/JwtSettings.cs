@@ -24,4 +24,6 @@ public static class CosmosClaims
     public const string Nombre = "nombre";
     public const string Rol = "role";
     public const string Permiso = "permiso";
+    /// <summary>Sucursal del usuario (solo si tiene una).</summary>
+    public const string Sucursal = "sucursal";
 }

@@ -78,7 +78,7 @@ services:
       start_period: 30s
       retries: 10
 
-  # Para Cosmos.Reportes (todavía no existe). No arranca salvo con: docker compose --profile reportes up -d
+  # Modelo de lectura de Cosmos.Reportes. Solo con el perfil: docker compose --profile reportes up -d
   mongodb:
     image: mongo:7
     profiles: [reportes]
@@ -86,10 +86,16 @@ services:
     networks: [cosmos]
     environment:
       TZ: ${TZ:-America/La_Paz}
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USUARIO:-cosmos}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_CLAVE:-cambiar-mongo}
+      # Administrador (solo para pruebas e inspección) y usuario propio de Reportes, creado en el primer arranque.
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USUARIO:?Defina MONGO_USUARIO en .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_CLAVE:?Defina MONGO_CLAVE en .env}
+      REPORTES_MONGO_CLAVE: ${REPORTES_MONGO_CLAVE:?Defina REPORTES_MONGO_CLAVE en .env}
     volumes:
       - mongodb-datos:/data/db
+      - ./docker/mongodb:/docker-entrypoint-initdb.d:ro
+    ports:
+      # Solo desde esta máquina (pruebas e inspección); 27018 para no chocar con un MongoDB local.
+      - "127.0.0.1:${COSMOS_PUERTO_MONGO:-27018}:27017"
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -153,6 +159,21 @@ services:
       mariadb: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  # CQRS: solo consume eventos (cola reportes.eventos) y responde reportes desde MongoDB. Perfil "reportes".
+  reportes:
+    <<: *dotnet
+    profiles: [reportes]
+    build: { context: ., dockerfile: src/Cosmos.Reportes/Dockerfile }
+    image: cosmos/reportes
+    environment:
+      <<: *dotnet-env
+      ConnectionStrings__Reportes: mongodb://cosmos_reportes:${REPORTES_MONGO_CLAVE}@mongodb:27017/cosmos_reportes?authSource=cosmos_reportes
+      Mongo__BaseDatos: cosmos_reportes
+      RabbitMq__Uri: amqp://${RABBITMQ_USUARIO}:${RABBITMQ_CLAVE}@rabbitmq:5672/
+    depends_on:
+      mongodb: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
   # ------------------------------------------------------------------ entrada pública
   gateway:
     <<: *dotnet
@@ -165,6 +186,8 @@ services:
       Servicios__catalogo: catalogo:8080
       Servicios__ventas: ventas:8080
       Servicios__pagos: pagos:8080
+      # Reportes es opcional (perfil "reportes"): sin él, /api/reportes responde 502.
+      Servicios__reportes: reportes:8080
       Gateway__UrlPublica: ${COSMOS_URL_PUBLICA_GATEWAY:-http://localhost:5000}
       # CORS: el origen del frontend en Docker y el de `ng serve` (desarrollo contra este mismo gateway).
       Cors__Origenes__0: ${COSMOS_URL_PUBLICA_FRONTEND:-http://localhost:8080}

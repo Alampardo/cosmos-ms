@@ -28,6 +28,7 @@ public class UsuarioService(
             Nombre = dto.Nombre.Trim(),
             Apellido = dto.Apellido.Trim(),
             Ci = ci,
+            Sucursal = string.IsNullOrWhiteSpace(dto.Sucursal) ? null : dto.Sucursal.Trim(),
             Email = email,
             Username = username,
             PasswordHash = hasher.Hash(dto.Password),
@@ -57,6 +58,7 @@ public class UsuarioService(
         usuario.Nombre = dto.Nombre.Trim();
         usuario.Apellido = dto.Apellido.Trim();
         usuario.Ci = ci;
+        usuario.Sucursal = string.IsNullOrWhiteSpace(dto.Sucursal) ? null : dto.Sucursal.Trim();
         usuario.Email = email;
         usuario.Username = username;
         usuario.Activo = dto.Activo;

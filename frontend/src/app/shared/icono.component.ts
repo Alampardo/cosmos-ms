@@ -31,6 +31,7 @@ const TRAZOS: Record<string, string> = {
   caja: 'M3 7h18v12H3zM3 11h18M8 15h3',
   lista: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   candado: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+  grafico: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6M20 16V6',
   ojo: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'
 };
 

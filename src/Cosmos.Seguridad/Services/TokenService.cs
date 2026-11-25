@@ -22,6 +22,7 @@ public class TokenService(IOptions<JwtSettings> options) : ITokenService
             new(CosmosClaims.Username, usuario.Username),
             new(CosmosClaims.Nombre, $"{usuario.Nombre} {usuario.Apellido}"),
         };
+        if (!string.IsNullOrWhiteSpace(usuario.Sucursal)) claims.Add(new Claim(CosmosClaims.Sucursal, usuario.Sucursal));
         claims.AddRange(usuario.RolesActivos().Select(r => new Claim(CosmosClaims.Rol, r)));
         claims.AddRange(usuario.PermisosActivos().Select(p => new Claim(CosmosClaims.Permiso, p)));
 

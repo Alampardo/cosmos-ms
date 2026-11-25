@@ -13,13 +13,16 @@ public record UsuarioDto(
     DateTime FechaCreacion,
     DateTime? UltimoAcceso,
     IReadOnlyList<string> Roles,
-    IReadOnlyList<string> Permisos);
+    IReadOnlyList<string> Permisos,
+    string? Sucursal);
 
 public class UsuarioCreateDto
 {
     [Required, MaxLength(100)] public string Nombre { get; set; } = null!;
     [Required, MaxLength(100)] public string Apellido { get; set; } = null!;
     [MaxLength(20)] public string? Ci { get; set; }
+    /// <summary>Oficina o terminal donde vende (opcional). Se usa en el reporte de ventas por sucursal.</summary>
+    [MaxLength(80)] public string? Sucursal { get; set; }
     [Required, EmailAddress, MaxLength(150)] public string Email { get; set; } = null!;
     [Required, MinLength(3), MaxLength(50)] public string Username { get; set; } = null!;
     [Required, MinLength(6), MaxLength(100)] public string Password { get; set; } = null!;
@@ -33,6 +36,8 @@ public class UsuarioUpdateDto
     [Required, MaxLength(100)] public string Nombre { get; set; } = null!;
     [Required, MaxLength(100)] public string Apellido { get; set; } = null!;
     [MaxLength(20)] public string? Ci { get; set; }
+    /// <summary>Oficina o terminal donde vende (opcional). Se usa en el reporte de ventas por sucursal.</summary>
+    [MaxLength(80)] public string? Sucursal { get; set; }
     [Required, EmailAddress, MaxLength(150)] public string Email { get; set; } = null!;
     [Required, MinLength(3), MaxLength(50)] public string Username { get; set; } = null!;
     public bool Activo { get; set; } = true;

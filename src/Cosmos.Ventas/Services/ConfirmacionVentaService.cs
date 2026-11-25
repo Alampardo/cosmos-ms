@@ -100,6 +100,7 @@ public class ConfirmacionVentaService(
                 IdCliente = reserva.IdCliente,
                 IdUsuarioVendedor = reserva.IdUsuario,
                 UsernameVendedor = reserva.Username,
+                Sucursal = reserva.Sucursal,
                 Fecha = ahora,
                 Total = reserva.Total,
                 OrigenConfirmacion = pago is null ? OrigenConfirmacion.DIRECTA : OrigenConfirmacion.PAGOS,
@@ -124,9 +125,15 @@ public class ConfirmacionVentaService(
             // BARRERA 2: si algo se hubiera escapado, uq_boleto_asiento_vigente hace fallar este INSERT
             // y la transacción entera se revierte (el middleware responde 409).
             await uow.GuardarCambiosAsync();
-            await tx.CommitAsync();
             idVenta = venta.IdVenta;
+
+            // Evento para Reportes (modelo de lectura), ya con los ids de los boletos y en la MISMA
+            // transacción: si la venta se revierte, el evento tampoco existe.
+            outbox.Agregar(Eventos.BoletosEmitidos, EventoEmision((await ventas.ObtenerCompletaAsync(idVenta))!));
+            await uow.GuardarCambiosAsync();
+            await tx.CommitAsync();
         }
+        outbox.AvisarPublicador();
 
         logger.LogInformation("Reserva {IdReserva} confirmada ({Origen}): venta {IdVenta}",
             idReserva, pago is null ? "directa" : $"pago {pago.IdPago}", idVenta);
@@ -154,6 +161,16 @@ public class ConfirmacionVentaService(
         logger.LogWarning("Pago {IdPago} acreditado pero la venta no se emitió: {Motivo} -> venta.fallida", pago.IdPago, motivo);
         return new VentaFallidaException(motivo);
     }
+
+    /// <summary>Datos desnormalizados de la venta para el lector: no necesita consultar a Ventas.</summary>
+    private static BoletosEmitidosEvento EventoEmision(Venta v) => new(
+        v.IdVenta, v.IdReserva, v.Fecha,
+        v.OrigenConfirmacion == OrigenConfirmacion.PAGOS ? Canales.EnLinea : Canales.Ventanilla, v.IdPago,
+        v.IdUsuarioVendedor, v.UsernameVendedor, v.Sucursal,
+        v.Cliente.Documento, $"{v.Cliente.Nombres} {v.Cliente.Apellidos}",
+        v.Viaje.Info(),
+        v.Boletos.OrderBy(b => b.NumeroAsiento).Select(b => new BoletoEmitidoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
+        v.Total);
 
     private async Task<VentaDto> Obtener(int idVenta) =>
         (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
@@ -235,16 +252,13 @@ public class VentaService(
             if (boletos.All(b => b.Estado == EstadoBoleto.ANULADO))
                 venta.Estado = EstadoVenta.ANULADA;
 
-            // Venta cobrada por Pagos: se pide la devolución del importe de ESTOS boletos, en la misma
-            // transacción que la anulación. La venta de ventanilla (efectivo) se devuelve en caja.
-            if (venta.IdPago is { } idPago)
-            {
-                outbox.Agregar(Eventos.BoletosAnulados, new BoletosAnuladosEvento(
-                    venta.IdVenta, venta.IdReserva, idPago,
-                    aAnular.Select(b => new BoletoAnuladoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
-                    aAnular.Sum(b => b.Precio), usuario.Username, dto.Motivo.Trim()));
-                avisar = true;
-            }
+            // En la misma transacción que la anulación. Pagos devuelve el importe si la venta se cobró con QR
+            // (IdPago); la de ventanilla (efectivo, IdPago null) se devuelve en caja. Reportes la descuenta.
+            outbox.Agregar(Eventos.BoletosAnulados, new BoletosAnuladosEvento(
+                venta.IdVenta, venta.IdReserva, venta.IdPago,
+                aAnular.Select(b => new BoletoAnuladoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
+                aAnular.Sum(b => b.Precio), usuario.Username, dto.Motivo.Trim(), ahora));
+            avisar = true;
 
             await uow.GuardarCambiosAsync();
             await tx.CommitAsync();

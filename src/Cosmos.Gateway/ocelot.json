@@ -242,12 +242,23 @@
       "UpstreamPathTemplate": "/pasarela-simulada/{id}", "UpstreamHttpMethod": [ "Get", "Post" ],
       "DownstreamPathTemplate": "/pasarela-simulada/{id}", "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ]
+    },
+    {
+      "UpstreamPathTemplate": "/api/reportes",
+      "DownstreamPathTemplate": "/api/reportes", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "reportes", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/reportes/{id}",
+      "DownstreamPathTemplate": "/api/reportes/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "reportes", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     }
 
-    // ==================== PENDIENTE ====================
-    // Cosmos.Reportes -> servicio "reportes" (agregar aquí sus rutas, p. ej. /api/reportes y /api/reportes/{id},
-    // y la dirección en Servicios:reportes: localhost:5005 en desarrollo, reportes:8080 en Docker)
-    // Copiar el par colección / {id} de cualquier recurso de arriba, cambiando la ruta y el servicio.
+    // ==================== Cosmos.Reportes (servicio "reportes", perfil opcional en Docker) ====================
+    // Para un servicio nuevo: copiar el par colección / {id} de cualquier recurso, cambiando la ruta y el
+    // servicio, y agregar su dirección en Servicios:<servicio>.
   ],
   "GlobalConfiguration": {
     "BaseUrl": "http://localhost:5000"

@@ -90,6 +90,7 @@ CREATE TABLE reserva (
     id_cliente      INT            NOT NULL,
     id_usuario      INT            NOT NULL,         -- quien reservó (Seguridad, sin FK)
     username        VARCHAR(50)    NOT NULL,
+    sucursal        VARCHAR(80)    NULL,             -- del usuario que reservó (claim del JWT); NULL = en línea
     fecha_creacion  DATETIME       NOT NULL,
     expira_en       DATETIME       NOT NULL,
     total           DECIMAL(10,2)  NOT NULL,
@@ -145,6 +146,7 @@ CREATE TABLE venta (
     id_cliente           INT            NOT NULL,
     id_usuario_vendedor  INT            NOT NULL,    -- Seguridad, sin FK
     username_vendedor    VARCHAR(50)    NOT NULL,
+    sucursal             VARCHAR(80)    NULL,        -- copiada de la reserva (reporte por sucursal)
     fecha                DATETIME       NOT NULL,
     total                DECIMAL(10,2)  NOT NULL,
     origen_confirmacion  VARCHAR(10)    NOT NULL,    -- DIRECTA | PAGOS

@@ -49,6 +49,10 @@ export const pantallas: Routes = [
   pantalla('operacion/viajes/nuevo', Permiso.ViajesProgramar, null,
     () => import('./features/operacion/viajes.component').then(m => m.ProgramarViajeComponent)),
 
+  // ---------------- Reportes (Cosmos.Reportes, modelo de lectura en MongoDB)
+  pantalla('reportes', Permiso.ReportesVer, { seccion: 'Operación', etiqueta: 'Reportes', icono: 'grafico' },
+    () => import('./features/reportes/reportes.component').then(m => m.ReportesComponent)),
+
   // ---------------- Catálogo (Cosmos.Catalogo)
   ...crud('catalogo/ciudades', Permiso.CatalogoGestionar, { seccion: Catalogo, etiqueta: 'Ciudades', icono: 'ciudad' },
     () => import('./features/catalogo/ciudades.component').then(m => m.CiudadesComponent),

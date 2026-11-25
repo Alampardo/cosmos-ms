@@ -38,7 +38,7 @@ import { AlertaComponent, EncabezadoComponent, EstadoComponent } from '../../sha
               @for (u of listado.visibles(); track u.idUsuario) {
                 <tr>
                   <td data-etiqueta="Usuario"><strong class="mono">{{ u.username }}</strong></td>
-                  <td data-etiqueta="Nombre">{{ u.nombre }} {{ u.apellido }}</td>
+                  <td data-etiqueta="Nombre">{{ u.nombre }} {{ u.apellido }}@if (u.sucursal) { <span class="texto-3"> · {{ u.sucursal }}</span> }</td>
                   <td data-etiqueta="Correo" class="texto-2">{{ u.email }}</td>
                   <td data-etiqueta="Roles"><span class="insignias">@for (r of u.roles; track r) { <span class="insignia insignia--primaria">{{ r }}</span> } @empty { <span class="texto-3">Sin roles</span> }</span></td>
                   <td data-etiqueta="Último acceso" class="texto-2">{{ u.ultimoAcceso ? (u.ultimoAcceso | date: 'dd/MM/yyyy HH:mm') : 'Nunca' }}</td>
@@ -63,7 +63,7 @@ import { AlertaComponent, EncabezadoComponent, EstadoComponent } from '../../sha
 export class UsuariosComponent extends PaginaListado<Usuario> {
   private readonly usuarios = inject(UsuariosService);
   protected readonly yo = inject(AuthService).usuario()?.idUsuario;
-  protected readonly listado = new Listado<Usuario>(u => [u.username, u.nombre, u.apellido, u.email, u.ci, ...u.roles]);
+  protected readonly listado = new Listado<Usuario>(u => [u.username, u.nombre, u.apellido, u.email, u.ci, u.sucursal, ...u.roles]);
   protected fuente = () => this.usuarios.listar();
 
   constructor() { super(); this.recargar(); }
@@ -101,6 +101,10 @@ function clavesIguales(g: AbstractControl): ValidationErrors | null {
           <label class="campo"><span>CI <span class="opcional">(opcional)</span></span><input formControlName="ci" maxlength="20" /><app-error-campo [control]="form.controls.ci" /></label>
           <label class="campo"><span>Correo electrónico</span><input type="email" formControlName="email" maxlength="150" autocomplete="off" /><app-error-campo [control]="form.controls.email" /></label>
           <label class="campo"><span>Nombre de usuario</span><input formControlName="username" maxlength="50" autocomplete="off" class="mono" /><app-error-campo [control]="form.controls.username" /></label>
+          <label class="campo"><span>Sucursal <span class="opcional">(opcional)</span></span>
+            <input formControlName="sucursal" maxlength="80" list="sucursales" placeholder="Terminal donde vende en ventanilla" />
+            <datalist id="sucursales">@for (s of sucursales(); track s) { <option [value]="s"></option> }</datalist>
+            <app-error-campo [control]="form.controls.sucursal" /></label>
         </div>
 
         @if (!esEdicion) {
@@ -152,6 +156,8 @@ export class UsuarioFormComponent extends PaginaFormulario {
   private readonly usuarios = inject(UsuariosService);
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly roles = signal<Rol[]>([]);
+  /** Sucursales ya usadas por otros usuarios (sugerencias, para no escribirlas distinto). */
+  protected readonly sucursales = signal<string[]>([]);
   protected readonly seleccion = signal(new Set<number>());
   private rolesOriginales = new Set<string>();
 
@@ -161,6 +167,7 @@ export class UsuarioFormComponent extends PaginaFormulario {
     ci: ['', Validators.maxLength(20)],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(150)]],
     username: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(50)]],
+    sucursal: ['', Validators.maxLength(80)],
     activo: [true],
     claves: this.fb.group({
       password: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(100)]],
@@ -178,10 +185,11 @@ export class UsuarioFormComponent extends PaginaFormulario {
   constructor() {
     super();
     if (this.esEdicion) this.form.controls.claves.disable(); // la contraseña se cambia aparte
-    this.cargar(forkJoin([inject(RolesService).listar(), this.id ? this.usuarios.obtener(this.id) : of(null)]), ([roles, u]) => {
+    this.cargar(forkJoin([inject(RolesService).listar(), this.id ? this.usuarios.obtener(this.id) : of(null), this.usuarios.listar()]), ([roles, u, todos]) => {
       this.roles.set(roles);
+      this.sucursales.set([...new Set(todos.map(x => x.sucursal).filter((s): s is string => !!s))].sort());
       if (u) {
-        this.form.patchValue({ ...u, ci: u.ci ?? '' });
+        this.form.patchValue({ ...u, ci: u.ci ?? '', sucursal: u.sucursal ?? '' });
         this.rolesOriginales = new Set(u.roles);
         this.seleccion.set(new Set(roles.filter(r => u.roles.includes(r.nombre)).map(r => r.idRol)));
       }
@@ -196,7 +204,8 @@ export class UsuarioFormComponent extends PaginaFormulario {
 
   protected guardar(): void {
     const v = this.form.getRawValue();
-    const datos = { nombre: v.nombre.trim(), apellido: v.apellido.trim(), ci: vacioANull(v.ci), email: v.email.trim(), username: v.username.trim() };
+    const datos = { nombre: v.nombre.trim(), apellido: v.apellido.trim(), ci: vacioANull(v.ci), email: v.email.trim(), username: v.username.trim(),
+      sucursal: vacioANull(v.sucursal) };
     const idRoles = [...this.seleccion()];
 
     if (!this.id) {

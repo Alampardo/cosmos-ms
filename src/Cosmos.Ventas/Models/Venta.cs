@@ -35,6 +35,8 @@ public class Reserva
     public int IdCliente { get; set; }
     public int IdUsuario { get; set; }
     public string Username { get; set; } = null!;
+    /// <summary>Sucursal del usuario que reservó (claim "sucursal" del JWT). Null en compras en línea.</summary>
+    public string? Sucursal { get; set; }
     public DateTime FechaCreacion { get; set; }
     public DateTime ExpiraEn { get; set; }
     public decimal Total { get; set; }
@@ -69,6 +71,7 @@ public class Venta
     public int IdCliente { get; set; }
     public int IdUsuarioVendedor { get; set; }
     public string UsernameVendedor { get; set; } = null!;
+    public string? Sucursal { get; set; }
     public DateTime Fecha { get; set; }
     public decimal Total { get; set; }
     public OrigenConfirmacion OrigenConfirmacion { get; set; }

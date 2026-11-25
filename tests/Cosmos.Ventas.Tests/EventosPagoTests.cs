@@ -110,7 +110,7 @@ public class EventosPagoTests(VentasFactory app)
     }
 
     [Fact]
-    public async Task Anular_boletos_de_una_venta_pagada_publica_su_devolucion_y_la_venta_directa_no()
+    public async Task Anular_boletos_publica_el_evento_con_el_pago_o_sin_pago_si_fue_en_efectivo()
     {
         // Venta cobrada por Pagos: 2 boletos, se anula 1.
         var (idReserva, total) = await NuevaReserva(app.Pasajero(1007), (1, "PA-1"), (2, "PA-2"));
@@ -127,13 +127,68 @@ public class EventosPagoTests(VentasFactory app)
         Assert.Equal(total / 2, anulados.GetProperty("montoDevolver").GetDecimal());
         Assert.Equal(idBoleto, anulados.GetProperty("boletos")[0].GetProperty("idBoleto").GetInt32());
 
-        // Venta de ventanilla (efectivo): la anulación no genera evento (se devuelve en caja).
+        // Venta de ventanilla (efectivo): también publica (Reportes la descuenta), pero sin pago: Pagos no devuelve nada.
         var (idReserva2, _) = await NuevaReserva(app.Vendedor(1008), (3, "PA-3"));
         var venta2 = await (await app.Vendedor(1008).PostAsync($"/api/reservas/{idReserva2}/confirmar", null))
             .Content.ReadFromJsonAsync<JsonElement>(Json);
-        var antes = await Escalar($"SELECT COUNT(*) FROM mensaje_saliente WHERE tipo = '{Eventos.BoletosAnulados}'");
-        Assert.Equal(HttpStatusCode.OK, (await app.Admin().PostAsJsonAsync($"/api/ventas/{venta2.GetProperty("idVenta").GetInt32()}/anular", new { motivo = "Cambio de fecha del pasajero" })).StatusCode);
-        Assert.Equal(antes, await Escalar($"SELECT COUNT(*) FROM mensaje_saliente WHERE tipo = '{Eventos.BoletosAnulados}'"));
+        var idVenta2 = venta2.GetProperty("idVenta").GetInt32();
+        Assert.Equal(HttpStatusCode.OK, (await app.Admin().PostAsJsonAsync($"/api/ventas/{idVenta2}/anular", new { motivo = "Cambio de fecha del pasajero" })).StatusCode);
+        var efectivo = await EventoDeVenta(Eventos.BoletosAnulados, idVenta2);
+        Assert.Equal(JsonValueKind.Null, efectivo.GetProperty("idPago").ValueKind);
+        Assert.Equal("Cambio de fecha del pasajero", efectivo.GetProperty("motivo").GetString());
+    }
+
+    [Fact]
+    public async Task Confirmar_publica_los_boletos_emitidos_con_canal_sucursal_y_datos_del_viaje()
+    {
+        // Ventanilla: vendedor con sucursal en el token.
+        var cajero = app.Cliente(1101, "cajero1101", ["VENDEDOR"], ["VENTAS_CREAR", "VENTAS_EFECTIVO"], sucursal: "Terminal Bimodal Santa Cruz");
+        var (idReserva, total) = await NuevaReserva(cajero, (1, "BE-1"), (2, "BE-2"));
+        var venta = await (await cajero.PostAsync($"/api/reservas/{idReserva}/confirmar", null)).Content.ReadFromJsonAsync<JsonElement>(Json);
+        var e = await EventoDeVenta(Eventos.BoletosEmitidos, venta.GetProperty("idVenta").GetInt32());
+        Assert.Equal("VENTANILLA", e.GetProperty("canal").GetString());
+        Assert.Equal("Terminal Bimodal Santa Cruz", e.GetProperty("sucursal").GetString());
+        Assert.Equal("cajero1101", e.GetProperty("usernameVendedor").GetString());
+        Assert.Equal(total, e.GetProperty("total").GetDecimal());
+        Assert.Equal(2, e.GetProperty("boletos").GetArrayLength());
+        Assert.True(e.GetProperty("boletos")[0].GetProperty("idBoleto").GetInt32() > 0); // ids ya asignados
+        Assert.Equal("Cochabamba", e.GetProperty("viaje").GetProperty("destino").GetString());
+        Assert.Equal(venta.GetProperty("viaje").GetProperty("idViaje").GetInt32(), e.GetProperty("viaje").GetProperty("idViaje").GetInt32());
+
+        // En línea (pago.confirmado): canal EN_LINEA, sin sucursal, con el id del pago.
+        var (idReserva2, total2) = await NuevaReserva(app.Pasajero(1102), (3, "BE-3"));
+        var pago = Confirmado(idReserva2, total2);
+        await Manejar(Eventos.PagoConfirmado, pago);
+        var idVenta2 = Convert.ToInt32(await Escalar($"SELECT id_venta FROM venta WHERE id_reserva = {idReserva2}"));
+        var e2 = await EventoDeVenta(Eventos.BoletosEmitidos, idVenta2);
+        Assert.Equal("EN_LINEA", e2.GetProperty("canal").GetString());
+        Assert.Equal(JsonValueKind.Null, e2.GetProperty("sucursal").ValueKind);
+        Assert.Equal(pago.IdPago, e2.GetProperty("idPago").GetInt32());
+
+        // Repetir pago.confirmado no emite de nuevo (idempotente): un solo evento de emisión por venta.
+        await Manejar(Eventos.PagoConfirmado, pago);
+        Assert.Equal(1L, await Escalar($"SELECT COUNT(*) FROM mensaje_saliente WHERE tipo = '{Eventos.BoletosEmitidos}' AND contenido LIKE '%\"idVenta\":{idVenta2},%'"));
+    }
+
+    [Fact]
+    public async Task Programar_un_viaje_publica_viaje_programado_con_su_capacidad()
+    {
+        var (idReserva, _) = await NuevaReserva(app.Pasajero(1201), (1, "VP-1"));
+        var idViaje = Convert.ToInt32(await Escalar($"SELECT id_viaje FROM reserva WHERE id_reserva = {idReserva}"));
+        var contenido = (string?)await Escalar(
+            $"SELECT contenido FROM mensaje_saliente WHERE tipo = '{Eventos.ViajeProgramado}' AND contenido LIKE '%\"idViaje\":{idViaje},%'");
+        Assert.NotNull(contenido);
+        var datos = JsonDocument.Parse(contenido!).RootElement.GetProperty("datos");
+        Assert.Equal(8, datos.GetProperty("totalAsientos").GetInt32()); // plano del CatalogoFalso
+        Assert.Equal("Santa Cruz de la Sierra", datos.GetProperty("viaje").GetProperty("origen").GetString());
+    }
+
+    private static async Task<JsonElement> EventoDeVenta(string tipo, int idVenta)
+    {
+        var contenido = (string?)await Escalar(
+            $"SELECT contenido FROM mensaje_saliente WHERE tipo = '{tipo}' AND contenido LIKE '%\"idVenta\":{idVenta},%' ORDER BY id_mensaje DESC LIMIT 1");
+        Assert.NotNull(contenido);
+        return JsonDocument.Parse(contenido!).RootElement.GetProperty("datos");
     }
 
     // =====================================================================

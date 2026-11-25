@@ -211,6 +211,16 @@ public class PagosTests(PagosFactory app) : IClassFixture<PagosFactory>
     }
 
     [Fact]
+    public async Task La_anulacion_de_una_venta_en_efectivo_no_registra_devoluciones()
+    {
+        // Ventas publica la anulación de toda venta (Reportes la necesita); sin pago, se devolvió en caja.
+        var antes = Convert.ToInt32(await Escalar("SELECT COUNT(*) FROM devolucion"));
+        var evento = new BoletosAnuladosEvento(901, 901, null, [new BoletoAnuladoInfo(1, "CSM-EF1", 1, 80m)], 80m, "admin", "En caja", DateTime.Now);
+        await Manejar(Mensajeria.Eventos.BoletosAnulados, evento);
+        Assert.Equal(antes, Convert.ToInt32(await Escalar("SELECT COUNT(*) FROM devolucion")));
+    }
+
+    [Fact]
     public async Task El_publicador_puede_leer_los_pendientes_del_outbox_con_EF()
     {
         var (pago, _) = await NuevoPago(20m);

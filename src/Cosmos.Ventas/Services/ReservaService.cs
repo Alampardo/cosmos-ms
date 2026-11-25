@@ -91,6 +91,7 @@ public class ReservaService(
                 IdCliente = idCliente,
                 IdUsuario = usuario.Id,
                 Username = usuario.Username,
+                Sucursal = usuario.Sucursal,
                 FechaCreacion = ahora,
                 ExpiraEn = ahora.AddMinutes(opciones.Value.MinutosExpiracion),
                 Total = tarifa.Precio * asientos.Count,

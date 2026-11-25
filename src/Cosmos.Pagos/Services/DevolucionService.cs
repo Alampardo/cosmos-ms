@@ -23,7 +23,9 @@ public class DevolucionService(
             $"VENTA_FALLIDA:{e.IdPago}", e.Motivo, idEvento);
 
     public Task<DevolucionDto?> RegistrarPorAnulacionAsync(BoletosAnuladosEvento e, string idEvento) =>
-        Registrar(e.IdPago, _ => e.Boletos.Sum(b => b.Precio), MotivoDevolucion.BOLETOS_ANULADOS,
+        e.IdPago is not { } idPago
+            ? Task.FromResult<DevolucionDto?>(null) // venta en efectivo (ventanilla): no hay pago que devolver
+            : Registrar(idPago, _ => e.Boletos.Sum(b => b.Precio), MotivoDevolucion.BOLETOS_ANULADOS,
             "BOLETOS_ANULADOS:" + string.Join(",", e.Boletos.Select(b => b.IdBoleto).Order()),
             $"Venta {e.IdVenta}: {string.Join(", ", e.Boletos.Select(b => $"{b.Codigo} (asiento {b.NumeroAsiento})"))} " +
             $"anulado(s) por {e.AnuladoPor}{(string.IsNullOrWhiteSpace(e.Motivo) ? "" : $". Motivo: {e.Motivo}")}", idEvento);

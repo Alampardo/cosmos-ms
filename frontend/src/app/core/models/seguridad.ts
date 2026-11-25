@@ -10,6 +10,8 @@ export interface Usuario {
   activo: boolean;
   fechaCreacion: string;
   ultimoAcceso: string | null;
+  /** Terminal o sucursal donde vende (ventanilla). Va en el JWT y Ventas la copia en cada venta. */
+  sucursal: string | null;
   roles: string[];
   permisos: string[];
 }
@@ -28,6 +30,7 @@ export interface UsuarioCrear {
   username: string;
   password: string;
   idRoles: number[];
+  sucursal: string | null;
 }
 
 export interface UsuarioActualizar {
@@ -37,6 +40,7 @@ export interface UsuarioActualizar {
   email: string;
   username: string;
   activo: boolean;
+  sucursal: string | null;
 }
 
 export interface Permiso {

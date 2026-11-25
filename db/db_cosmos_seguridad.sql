@@ -30,6 +30,7 @@ CREATE TABLE usuario (
     nombre           VARCHAR(100)  NOT NULL,
     apellido         VARCHAR(100)  NOT NULL,
     ci               VARCHAR(20)   NULL,
+    sucursal         VARCHAR(80)   NULL,          -- oficina donde vende (Reportes); NULL = sin sucursal
     email            VARCHAR(150)  NOT NULL,
     username         VARCHAR(50)   NOT NULL,
     password_hash    VARCHAR(100)  NOT NULL,          -- hash BCrypt (60 chars)

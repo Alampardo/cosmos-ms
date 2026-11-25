@@ -60,10 +60,10 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public DateOnly NuevaFecha() =>
         DateOnly.FromDateTime(DateTime.Today).AddDays(Interlocked.Increment(ref _diasOffset));
 
-    public HttpClient Cliente(int idUsuario, string username, string[] roles, string[] permisos)
+    public HttpClient Cliente(int idUsuario, string username, string[] roles, string[] permisos, string? sucursal = null)
     {
         var c = CreateClient();
-        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(idUsuario, username, roles, permisos));
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(idUsuario, username, roles, permisos, sucursal));
         return c;
     }
 
@@ -77,12 +77,13 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
         ["CATALOGO_VER", "VENTAS_CREAR", "PAGOS_REGISTRAR"]);
 
     /// <summary>JWT firmado con la misma clave/emisor/audiencia que usa Seguridad (appsettings de Ventas).</summary>
-    private string Token(int idUsuario, string username, string[] roles, string[] permisos)
+    private string Token(int idUsuario, string username, string[] roles, string[] permisos, string? sucursal)
     {
         var cfg = Services.GetRequiredService<IConfiguration>().GetSection("Jwt");
         var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, idUsuario.ToString()), new("username", username) };
         claims.AddRange(roles.Select(r => new Claim("role", r)));
         claims.AddRange(permisos.Select(p => new Claim("permiso", p)));
+        if (sucursal is not null) claims.Add(new Claim("sucursal", sucursal));
         var token = new JwtSecurityToken(cfg["Issuer"], cfg["Audience"], claims,
             expires: DateTime.UtcNow.AddMinutes(30),
             signingCredentials: new SigningCredentials(

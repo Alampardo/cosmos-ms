@@ -16,6 +16,10 @@ public static class Mapeos
             v.IdTipoServicio, v.TipoServicio, v.Estado, c.TotalAsientos, c.AsientosLibres, precio);
     }
 
+    /// <summary>Datos del viaje que viajan en los eventos (Cosmos.Mensajeria.ViajeInfo).</summary>
+    public static Cosmos.Mensajeria.ViajeInfo Info(this Viaje v) =>
+        new(v.IdViaje, v.IdRuta, v.Origen, v.Destino, v.FechaHoraSalida, v.TipoServicio, v.BusNumeroInterno);
+
     public static PersonaResumenDto Resumen(this Cliente c) => new(c.Documento, c.Nombres, c.Apellidos);
     public static PersonaResumenDto Resumen(this Pasajero p) => new(p.Documento, p.Nombres, p.Apellidos);
 

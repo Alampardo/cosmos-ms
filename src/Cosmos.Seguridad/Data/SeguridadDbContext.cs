@@ -25,6 +25,7 @@ public class SeguridadDbContext(DbContextOptions<SeguridadDbContext> options) : 
             e.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(100);
             e.Property(x => x.Apellido).HasColumnName("apellido").HasMaxLength(100);
             e.Property(x => x.Ci).HasColumnName("ci").HasMaxLength(20);
+            e.Property(x => x.Sucursal).HasColumnName("sucursal").HasMaxLength(80);
             e.Property(x => x.Email).HasColumnName("email").HasMaxLength(150);
             e.Property(x => x.Username).HasColumnName("username").HasMaxLength(50);
             e.Property(x => x.PasswordHash).HasColumnName("password_hash").HasMaxLength(100);

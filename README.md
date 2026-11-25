@@ -13,16 +13,20 @@ src/
   Cosmos.Catalogo/             ← :5002  (MySQL, valida el JWT de Seguridad)
   Cosmos.Ventas/               ← :5003  (MySQL, consume Catálogo por HTTP y eventos de Pagos)
   Cosmos.Pagos/                ← :5004  (MySQL, pasarela de pago, consulta el monto a Ventas)
+  Cosmos.Reportes/             ← :5005  (MongoDB, modelo de lectura CQRS alimentado por eventos)
     Controllers/  Services/(Interfaces)  Repositories/(Interfaces)
     Models/  DTOs/  Data/  Middleware/  Exceptions/  (Ventas y Pagos además: Clients/)
-  Cosmos.Mensajeria/           ← librería: contratos de eventos, RabbitMQ y outbox (Ventas y Pagos)
+  Cosmos.Mensajeria/           ← librería: contratos de eventos, RabbitMQ y outbox (Ventas, Pagos, Reportes)
 frontend/                      ← Angular 19 (:4200), habla SOLO con el gateway :5000
 tests/
   Cosmos.Ventas.Tests/         ← concurrencia y eventos del SAGA, contra MySQL real
   Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y pasarela Libélula
+  Cosmos.Reportes.Tests/       ← idempotencia y totales de los reportes, contra MongoDB real
 scripts/
   e2e-saga.ps1                 ← prueba de punta a punta del SAGA con RabbitMQ real (por el gateway)
+  e2e-reportes.ps1             ← emite boletos y verifica que aparecen en los reportes (por el gateway)
 docker/mariadb/                ← inicialización del contenedor de MariaDB (bases + usuarios)
+docker/mongodb/                ← inicialización del contenedor de MongoDB (usuario de Reportes)
 docker-compose.yml, .env.example
 ```
 
@@ -48,12 +52,38 @@ foreach ($s in 'seguridad','catalogo','ventas','pagos','gateway','frontend') { d
 docker compose up -d
 ```
 
+### Perfil `reportes` (Cosmos.Reportes + MongoDB)
+
+Cosmos.Reportes y su MongoDB son opcionales: arrancan solo con el perfil `reportes`. Sin el perfil, el
+resto del sistema funciona igual y los eventos para Reportes se acumulan en su cola de RabbitMQ.
+
+```powershell
+docker compose --profile reportes build reportes      # la primera vez
+docker compose --profile reportes up -d
+```
+
+- Agrega dos contenedores: **`mongodb`** (MongoDB 7, volumen `mongodb-datos`) y **`reportes`** (8080
+  interno, detrás del gateway en `/api/reportes`). El gateway ya conoce el destino `reportes:8080`.
+- **Usuarios propios.** `MONGO_USUARIO` / `MONGO_CLAVE` es el administrador (pruebas e inspección). La
+  primera vez, `docker/mongodb/01-usuario-reportes.js` crea `cosmos_reportes` (clave
+  `REPORTES_MONGO_CLAVE`) con `readWrite` **solo sobre la base `cosmos_reportes`**; es el usuario del servicio.
+- **Verificación de salud** (`ping` en MongoDB, `/health` en el servicio): `reportes` espera a que
+  MongoDB y RabbitMQ estén sanos. `TZ=America/La_Paz`, como el resto.
+- MongoDB se publica solo en `127.0.0.1:27018` (`COSMOS_PUERTO_MONGO`), para pruebas e inspección:
+  `mongosh "mongodb://cosmos:<MONGO_CLAVE>@127.0.0.1:27018/?authSource=admin"`.
+- **Si se levanta después del resto:** al conectarse, Reportes consume todo lo que esperaba en su cola
+  (Ventas y Pagos la declaran desde su primer arranque). Lo ocurrido *antes* de que existiera esa cola
+  no se reconstruye, porque Reportes no lee las bases de otros servicios.
+- Para detenerlo: `docker compose --profile reportes down` (con `-v` borra también el modelo de lectura).
+  **Un `docker compose down` sin el perfil no detiene `reportes` ni `mongodb`.**
+
 | Qué | Dónde |
 |---|---|
 | Frontend | http://localhost:8080 (admin / `ADMIN_CLAVE` del .env) |
 | Gateway (única API pública) | http://localhost:5000 |
 | Panel de RabbitMQ | http://127.0.0.1:15673 (`RABBITMQ_USUARIO` / `RABBITMQ_CLAVE`) |
 | MariaDB (solo para pruebas e inspección) | 127.0.0.1:3307, root / `MARIADB_ROOT_PASSWORD` |
+| MongoDB (perfil `reportes`, pruebas e inspección) | 127.0.0.1:27018, `MONGO_USUARIO` / `MONGO_CLAVE` |
 
 `docker compose ps` muestra el estado de salud de cada contenedor; `docker compose logs -f ventas`, los
 registros de un servicio; `docker compose down` los detiene (los datos quedan en los volúmenes) y
@@ -66,9 +96,8 @@ registros de un servicio; `docker compose down` los detiene (los datos quedan en
   escuchan en el 8080 interno y tienen verificación de salud (`GET /health`).
 - El frontend: compila con Node y lo sirve **Nginx** (rutas de la SPA a `index.html`).
 - **MariaDB 10.11** (el mismo motor que XAMPP, con versión con soporte; 10.4 ya no lo tiene),
-  **RabbitMQ 4.1** con el panel de administración y **MongoDB 7** solo con el perfil `reportes`
-  (`docker compose --profile reportes up -d`), que no arranca por defecto porque todavía ningún
-  servicio lo usa: se activará con Cosmos.Reportes.
+  **RabbitMQ 4.1** con el panel de administración y, con el perfil `reportes`, **MongoDB 7**
+  para Cosmos.Reportes (ver arriba).
 
 **Red y puertos.** Todos los contenedores están en la red `cosmos` y se llaman por el nombre del
 servicio (`mariadb`, `rabbitmq`, `ventas`…). **Solo el gateway (5000) y el frontend (8080) publican
@@ -131,11 +160,14 @@ del sistema operativo del contenedor), las horas coinciden con las de desarrollo
   Los valores por defecto del script son los de `.env.example`; si los cambió, pase `-RabbitClave`,
   `-AdminClave`, etc. Para volver a 15 minutos: abrir otra terminal (sin esas variables) y
   `docker compose up -d ventas`.
-- Pruebas automáticas contra el MariaDB del contenedor (usan root para crear sus bases de prueba):
+- Pruebas automáticas contra el MariaDB y el MongoDB de los contenedores. Usan los administradores para
+  crear y borrar sus bases de prueba; MongoDB necesita el perfil `reportes`:
   ```powershell
   $env:COSMOS_TEST_MYSQL = "Server=127.0.0.1;Port=3307;User=root;Password=<MARIADB_ROOT_PASSWORD>;"
+  $env:COSMOS_TEST_MONGO = "mongodb://cosmos:<MONGO_CLAVE>@127.0.0.1:27018/?authSource=admin"   # valor por defecto
   dotnet test
   ```
+- Extremo a extremo de Reportes (con el perfil `reportes` levantado): `.\scripts\e2e-reportes.ps1`
 
 **Resultado de la prueba en Docker** (Docker Desktop 29.9 con WSL2, motor con 16 CPU y 7,9 GB):
 
@@ -178,10 +210,16 @@ del sistema operativo del contenedor), las horas coinciden con las de desarrollo
    dotnet run --project src/Cosmos.Ventas
    dotnet run --project src/Cosmos.Pagos
    dotnet run --project src/Cosmos.Gateway
+   dotnet run --project src/Cosmos.Reportes     # opcional: necesita MongoDB (ver abajo)
    ```
    El frontend usa **solo http://localhost:5000** (ver *Cosmos.Gateway* más abajo).
    Swagger (para desarrollo, directo a cada servicio): http://localhost:5001/swagger,
-   :5002, :5003 y :5004 · Salud: `/health` en cada puerto, incluido el 5000.
+   :5002, :5003, :5004 y :5005 · Salud: `/health` en cada puerto, incluido el 5000.
+
+   **Reportes sin Docker.** Usa `ConnectionStrings:Reportes` de su `appsettings.json`, que apunta al
+   MongoDB del contenedor (`127.0.0.1:27018`, usuario `cosmos_reportes`). Lo más simple es levantar solo
+   ese contenedor: `docker compose --profile reportes up -d mongodb`. Con un MongoDB instalado, cambie
+   la cadena (p. ej. `mongodb://localhost:27017`).
 4. Frontend (Node 20+; la primera vez `npm install`):
    ```
    cd frontend
@@ -235,6 +273,14 @@ Dos partes: la administración (catálogo y seguridad) y el flujo completo de ve
   pantalla de **permisos sueltos** de un usuario (conceder / revocar en `rol_permiso_usuario`).
   Los listados tienen búsqueda (sin distinguir tildes) y paginación del lado del cliente, porque los
   endpoints devuelven la colección completa. Los formularios validan antes de enviar.
+- **Reportes** (`/reportes`, permiso REPORTES_VER, sección Operación).
+  - Tres pestañas: ventas por sucursal y vendedor, ocupación por ruta e ingresos por período.
+  - Filtros desde / hasta, por defecto el mes en curso. El primero agrega una sucursal opcional (con
+    sugerencias) y el tercero la agrupación por día, semana o mes.
+  - Tabla con fila de **Total**, y **Exportar CSV** con las mismas columnas que se ven en pantalla.
+  - El CSV está pensado para Excel en español: BOM UTF-8, separador `;` y coma decimal.
+- **Sucursal del usuario.** El formulario de usuario tiene el campo *Sucursal* (opcional), que sugiere
+  las ya usadas para que no se escriban de dos formas. El listado la muestra junto al nombre.
 - **Diseño propio** (`src/styles.scss`, sin librerías de UI). En pantallas angostas el menú pasa a
   panel deslizable y las tablas se muestran como tarjetas.
 
@@ -317,13 +363,12 @@ nunca habla directamente con los microservicios.
 | /api/viajes, /api/reservas, /api/ventas, /api/boletos | Ventas :5003 |
 | /api/pagos, /api/devoluciones | Pagos :5004 |
 | /api/pasarela/callback, /pasarela-simulada/{id} (**públicas**, sin JWT) | Pagos :5004 |
-| (pendiente) Reportes | :5005 |
+| /api/reportes | Reportes :5005 (perfil `reportes` en Docker) |
 
 - **Rutas** (`ocelot.json`): dos por recurso, `/api/<recurso>` (colección) y
   `/api/<recurso>/{id}` (elemento). Como `{id}` es el último segmento, también
   cubre las subrutas (`/api/buses/3/plano`, `/api/reservas/7/confirmar`…). El
-  query string se reenvía. Al final del archivo hay un comentario que indica
-  dónde agregar Reportes.
+  query string se reenvía (los reportes usan `?desde=&hasta=…`).
 - **Autenticación, no autorización.** El gateway valida firma, emisor, audiencia
   y vencimiento del JWT (misma `Jwt:Key` que Seguridad) y responde **401** si el
   token falta, es inválido o está vencido. Rutas públicas: `POST /api/auth/login`, el
@@ -393,8 +438,15 @@ por usuario, una fila por cada (rol, permiso) con su estado `concedido`. Por eso
 
 ## JWT
 
-HS256, claims: `sub` (id_usuario), `email`, `username`, `nombre`, `role` (uno por rol)
-y `permiso` (uno por código). `Jwt:Key`, `Issuer` y `Audience` deben ser idénticos en
+HS256, claims: `sub` (id_usuario), `email`, `username`, `nombre`, `role` (uno por rol),
+`permiso` (uno por código) y `sucursal` (solo si el usuario tiene una).
+
+**Sucursal.** `usuario.sucursal` (opcional, hasta 80 caracteres) es la terminal donde vende un usuario
+de ventanilla.
+- Se carga al crear o editar el usuario y viaja en el claim `sucursal`.
+- Ventas la copia en la reserva y en la venta. Así el reporte agrupa por la sucursal *del momento de la
+  venta*, aunque después el vendedor cambie de terminal.
+- Las ventas sin sucursal (compras en línea) se informan como "En línea". `Jwt:Key`, `Issuer` y `Audience` deben ser idénticos en
 el gateway y en cada microservicio que valide tokens (Catálogo, Ventas).
 **Cambie `Jwt:Key` antes de desplegar, en todos los `appsettings.json` a la vez.**
 
@@ -491,10 +543,16 @@ Las listas que crecen sin límite (búsqueda de viajes, ventas, boletos) se pagi
 **Anulación:** solo antes de la salida del viaje. Bloquea la venta y luego los asientos
 (`FOR UPDATE`), pasa los boletos a ANULADO (con fecha y usuario) y devuelve sus asientos a LIBRE.
 La venta queda ANULADA cuando ya no le quedan boletos vigentes. El boleto anulado sale del índice
-único (su `numero_vigente` pasa a NULL), así que el asiento puede volver a venderse. Si la venta se
-cobró por Pagos (`venta.id_pago`), en la misma transacción se publica `venta.boletos-anulados` y
-Pagos registra la devolución de esos boletos (ver *SAGA*). La venta de ventanilla se devuelve en
-caja y no genera evento.
+único (su `numero_vigente` pasa a NULL), así que el asiento puede volver a venderse. En la misma transacción
+se publica `venta.boletos-anulados`:
+- si la venta se cobró por Pagos (`idPago`), Pagos registra la devolución de esos boletos (ver *SAGA*);
+- si fue en efectivo (`idPago` nulo), el dinero se devuelve en caja y Pagos ignora el evento, que igual
+  sirve a Reportes.
+
+**Eventos para Reportes.** Además de los del SAGA, Ventas publica por el mismo outbox:
+- `viaje.programado`, al programar un viaje, con su capacidad;
+- `venta.boletos-emitidos`, al emitir una venta (en efectivo o por pago), con el canal, el vendedor, la
+  sucursal, el cliente, el viaje y cada boleto.
 
 ## Relación con Catálogo
 
@@ -571,7 +629,9 @@ Eventos del SAGA (`EventosPagoTests`; los manejadores se invocan igual que desde
 - `pago.confirmado` de una reserva expirada → sin venta, reserva EXPIRADA, asientos libres y `venta.fallida` en el outbox.
 - Monto distinto del total, o reserva ya vendida en ventanilla → `venta.fallida` (se devuelve el pago sobrante).
 - `pago.rechazado` → reserva CANCELADA y asientos libres; repetido, no falla.
-- Anular boletos de una venta pagada → `venta.boletos-anulados` con su importe; la venta de ventanilla no publica nada.
+- Anular boletos → `venta.boletos-anulados` con su importe y el pago; en una venta de ventanilla, con `idPago` nulo.
+- Confirmar una venta → `venta.boletos-emitidos` con canal, vendedor, sucursal, datos del viaje y cada boleto.
+- Programar un viaje → `viaje.programado` con su capacidad.
 
 Consultas (`ConsultasTests`):
 
@@ -659,6 +719,7 @@ doble. El aviso que manda la pantalla simulada entra al mismo servidor de prueba
 - Rechazo → `pago.rechazado`. Monto acreditado distinto → RECHAZADO + devolución `MONTO_INCORRECTO`.
 - Pago tardío: VENCIDO → se paga igual → CONFIRMADO → `venta.fallida` dos veces → **una** devolución, pago DEVUELTO.
 - Anulaciones parciales → devoluciones parciales, idempotentes y que no superan lo acreditado.
+- Anulación de una venta en efectivo (`idPago` nulo) → ninguna devolución.
 - El publicador puede leer el outbox con EF.
 - `PasarelaLibelula` con un HTTP falso: el JSON enviado respeta el contrato y la respuesta se interpreta bien.
 
@@ -805,3 +866,144 @@ mismos 2 boletos y ningún `venta.fallida`.
 - Las cuatro colas, incluidas las `.dlq`, quedaron con 0 mensajes.
 - `mensaje_saliente` no tiene eventos pendientes en ninguna de las dos bases.
 - Pagos tiene exactamente dos devoluciones: `VENTA_FALLIDA:3` y `BOLETOS_ANULADOS:1`.
+
+---
+
+# Cosmos.Reportes (:5005)
+
+Reportes parametrizados sobre un **modelo de lectura propio en MongoDB**, construido con los eventos
+que ya publican Ventas y Pagos (patrón **CQRS**). El servicio **no consulta las bases de los otros
+servicios** ni los llama por HTTP: todo lo que sabe le llegó por RabbitMQ. Para levantarlo, ver
+*Perfil `reportes`* en *Con Docker*.
+
+| Método | Ruta | Parámetros |
+|---|---|---|
+| GET | /api/reportes/ventas-por-vendedor | `desde`, `hasta` (obligatorios, `yyyy-MM-dd`), `sucursal` (opcional) |
+| GET | /api/reportes/ocupacion-por-ruta | `desde`, `hasta` |
+| GET | /api/reportes/ingresos | `desde`, `hasta`, `agrupacion` = `dia` (por defecto) \| `semana` \| `mes` |
+
+- Todos exigen el permiso **REPORTES_VER**, que ya existía en Seguridad y lo tiene ADMIN; se puede
+  asignar a otro rol desde la pantalla de roles.
+- Sin token: 401. Sin el permiso: 403.
+- El rango es inclusivo, por día local, de 366 días como máximo. Si falta, está invertido o es más
+  largo: 400 con el motivo. Una agrupación desconocida también da 400.
+- Si MongoDB no responde: 503 "La base de reportes no está disponible en este momento."
+- Cada respuesta trae `rango`, `filas` y `totales` (la suma de las filas).
+
+## Los tres reportes
+
+**1. Ventas por sucursal y vendedor.**
+- Toma los boletos **vendidos** en el rango (por fecha de venta) y los agrupa por sucursal y vendedor.
+- Columnas: ventas, boletos y monto emitidos; de ellos, los que después se anularon y su monto; y el neto.
+- La sucursal es la del vendedor al momento de la venta (ver *Sucursal* en Seguridad). Las compras en
+  línea salen como "En línea".
+
+**2. Ocupación por ruta.**
+- Toma los viajes con **salida** en el rango y los agrupa por ruta.
+- Columnas: viajes, asientos ofrecidos (la capacidad de cada viaje), asientos vendidos (boletos
+  vigentes), porcentaje de ocupación (con un decimal) e ingresos de esos boletos.
+- La capacidad llega con `viaje.programado`. Un viaje programado antes de que existiera la cola de
+  Reportes no la tiene: queda fuera del porcentaje y se informa en `viajesSinCapacidad`.
+
+**3. Ingresos por período.**
+- Una fila por día, semana ISO ("Semana 48 (23/11 – 29/11/2026)") o mes ("Noviembre 2026"). El
+  primer y el último período se recortan al rango.
+- Lo emitido se cuenta por fecha de venta, separado en ventanilla y en línea.
+- Lo anulado se descuenta **en la fecha de la anulación**, y el neto es emitido menos anulado.
+- Aparte van los **pagos acreditados** por la pasarela en el período. Pueden superar lo vendido en
+  línea, porque incluyen los pagos tardíos que después se devolvieron (compensación del SAGA).
+
+## Eventos y modelo de lectura
+
+Reportes se suscribe con su propia cola durable `reportes.eventos` (y su `reportes.eventos.dlq`):
+
+| Evento | Publica | Qué hace Reportes |
+|---|---|---|
+| `viaje.programado` (nuevo) | Ventas, al programar | Guarda el viaje con ruta, salida, servicio, bus y **capacidad** |
+| `venta.boletos-emitidos` (nuevo) | Ventas, al emitir (efectivo o pago) | Inserta un documento por boleto, desnormalizado |
+| `venta.boletos-anulados` | Ventas, al anular (ahora **toda** venta) | Marca los boletos ANULADO con fecha y motivo |
+| `pago.confirmado` | Pagos | Guarda el pago con monto y fecha de acreditación |
+
+Colecciones de la base `cosmos_reportes`, **desnormalizadas** para que cada reporte sea una sola lectura,
+sin "joins":
+- **`boletos`**: cada boleto con su venta, canal, sucursal, vendedor, cliente, ruta, salida, precio y estado.
+- **`viajes`**: ruta, salida y capacidad.
+- **`pagos`**.
+- **`eventos_procesados`**.
+
+Los índices (fecha de venta, fecha de anulación, viaje, salida y acreditación) se crean al arrancar.
+
+Ventas no emite los boletos y Reportes los cuenta por separado: el evento de emisión lleva todo lo que
+el reporte necesita (nombre del vendedor, sucursal, origen y destino, servicio). Por eso Reportes no
+tiene que preguntarle nada a nadie.
+
+## Idempotencia
+
+RabbitMQ entrega **al menos una vez**, así que el mismo evento puede llegar dos veces. Hay dos defensas:
+
+1. **Por id de evento.** Cada sobre trae `idEvento` (el `MessageId` de AMQP). Antes de aplicar un
+   evento, Reportes busca ese id en `eventos_procesados`. Si está, confirma el mensaje y no hace nada; si
+   no, aplica el evento y registra el id (`_id` único, así que dos registros simultáneos no duplican).
+2. **Por clave natural**, para el caso en que el proceso muera entre aplicar y registrar. Cada boleto se
+   guarda con `_id` = id del boleto: una segunda inserción falla por clave duplicada y se ignora. Lo mismo
+   vale para el pago (`_id` = id del pago) y el viaje (*upsert*). La anulación solo cambia boletos VIGENTES.
+   Así, un evento reaplicado, o el mismo evento reenviado con otro `idEvento` (el outbox lo reenvía si se
+   cae antes de marcarlo), deja los datos igual. Un boleto anulado tampoco "revive" si su emisión llega
+   otra vez.
+
+**Orden.** Ventas publica en el orden del outbox y Reportes consume su cola con un solo consumidor, así
+que la emisión llega antes que su anulación. Si una anulación encontrara boletos que todavía no están,
+se registra una advertencia en el log.
+
+## Pruebas (`tests/Cosmos.Reportes.Tests`)
+
+Usan MongoDB real (el del perfil `reportes`, o `COSMOS_TEST_MONGO`), con una base nueva por fábrica que
+se borra al terminar. Los manejadores se invocan igual que desde el consumidor (mismo DI, mismo sobre
+serializado).
+
+- **El mismo evento consumido dos veces no duplica.** El mismo `venta.boletos-emitidos` se aplica tres
+  veces: igual, reentregado con el mismo id, y reenviado con otro id. Quedan 2 boletos y un solo
+  registro del evento. La anulación repetida descuenta una vez, y la emisión repetida no revive el
+  boleto anulado.
+- **Los totales coinciden con los boletos emitidos.** El escenario tiene:
+  - un viaje de 40 asientos;
+  - dos ventas en ventanilla, en dos sucursales y con vendedores distintos;
+  - una compra en línea con su pago;
+  - una anulación.
+
+  Los tres reportes se comparan con la suma de lo emitido (Bs 510, 4 boletos, Bs 120 anulados, 7,5 % de
+  ocupación, ventanilla Bs 390, en línea Bs 120, pagos Bs 120). Las filas suman el total.
+- Una venta de un viaje sin `viaje.programado` igual aparece, y su viaje se cuenta en `viajesSinCapacidad`.
+- 401 sin token, 403 sin REPORTES_VER, y 400 por rango invertido, de más de 366 días, sin rango o con
+  una agrupación desconocida.
+- Los períodos por día, semana y mes cubren el rango y se recortan en los bordes.
+
+**Extremo a extremo** (`scripts/e2e-reportes.ps1`, con el perfil levantado, todo por el gateway):
+1. Prepara un vendedor con sucursal y programa un viaje.
+2. Toma una "foto" de los tres reportes.
+3. Vende 2 boletos en efectivo y 1 en línea, pagado en la pasarela simulada.
+4. Espera a que los reportes reflejen exactamente esas ventas y verifica la anulación de un boleto.
+5. Verifica que `reportes.eventos` queda vacía, con su consumidor, y que su `.dlq` no tiene mensajes.
+
+## Resultado de la prueba (Docker, perfil `reportes`)
+
+- `docker compose --profile reportes up -d` dejó los **10 contenedores sanos** en unos 30 s. La imagen
+  de Reportes pesa 358 MB, como los demás servicios .NET.
+- MongoDB creó el usuario `cosmos_reportes` con `readWrite` solo sobre su base, y su hora es UTC-4.
+- **`scripts/e2e-reportes.ps1`: 21/21**, dos veces seguidas sobre los mismos datos.
+  - Los boletos aparecieron en los tres reportes con los montos exactos (efectivo Bs 240 en
+    "Terminal E2E Reportes", en línea Bs 120, pago acreditado Bs 120).
+  - La anulación descontó Bs 120 y el asiento.
+  - El vendedor sin el permiso recibió 403.
+  - La cola quedó vacía y sin mensajes muertos.
+- **SAGA (`scripts/e2e-saga.ps1`) con Reportes escuchando: 28/28.** Las anulaciones en efectivo, que
+  ahora también se publican, no generan devoluciones ni mensajes muertos en Pagos.
+- **Pantalla de reportes en el navegador** (Edge, contra http://localhost:8080): 21/21.
+  - El vendedor no ve el menú ni abre `/reportes` por URL.
+  - Funcionan los tres reportes, el filtro por sucursal con sugerencias y la fila Total igual a la suma.
+  - El CSV tiene BOM, `;`, coma decimal y la fila Total.
+  - Un rango invertido se avisa antes de consultar.
+  - En celular, sin desplazamiento horizontal.
+  - La sucursal aparece en el listado y en el formulario de usuarios.
+- **Pruebas automáticas contra el MariaDB y el MongoDB de los contenedores: 49/49** (Ventas 27, Pagos 17,
+  Reportes 5).

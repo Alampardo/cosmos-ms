@@ -5,7 +5,7 @@ using Cosmos.Ventas.Exceptions;
 namespace Cosmos.Ventas.Services;
 
 /// <summary>Usuario autenticado, armado desde los claims del JWT de Seguridad.</summary>
-public record UsuarioActual(int Id, string Username, IReadOnlySet<string> Roles, IReadOnlySet<string> Permisos)
+public record UsuarioActual(int Id, string Username, IReadOnlySet<string> Roles, IReadOnlySet<string> Permisos, string? Sucursal = null)
 {
     public bool Tiene(string permiso) => Permisos.Contains(permiso);
 
@@ -14,7 +14,8 @@ public record UsuarioActual(int Id, string Username, IReadOnlySet<string> Roles,
             ? id : throw new ForbiddenException("Token sin identificador de usuario."),
         user.FindFirstValue("username") ?? "",
         user.FindAll("role").Select(c => c.Value).ToHashSet(),
-        user.FindAll("permiso").Select(c => c.Value).ToHashSet());
+        user.FindAll("permiso").Select(c => c.Value).ToHashSet(),
+        user.FindFirstValue("sucursal"));
 }
 
 /// <summary>Permisos que emite Cosmos.Seguridad para este servicio.</summary>

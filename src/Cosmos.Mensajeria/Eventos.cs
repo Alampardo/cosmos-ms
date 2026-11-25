@@ -12,14 +12,22 @@ public static class Eventos
     public const string ExchangeMuertos = "cosmos.eventos.dlx";
 
     // ---- Publica Pagos ----
+    /// <summary>Pago acreditado (verificado con la pasarela).</summary>
     public const string PagoConfirmado = "pago.confirmado";
     public const string PagoRechazado = "pago.rechazado";
 
     // ---- Publica Ventas ----
     /// <summary>Compensación del SAGA: el pago se acreditó pero Ventas no pudo emitir los boletos.</summary>
     public const string VentaFallida = "venta.fallida";
-    /// <summary>Se anularon boletos de una venta pagada por Pagos: hay que devolver su importe.</summary>
+    /// <summary>
+    /// Se anularon boletos de una venta (de cualquier canal). Pagos devuelve el importe si la venta se
+    /// cobró con QR (IdPago); Reportes descuenta los boletos.
+    /// </summary>
     public const string BoletosAnulados = "venta.boletos-anulados";
+    /// <summary>Se emitieron los boletos de una venta (ventanilla o QR). Lo consume Reportes.</summary>
+    public const string BoletosEmitidos = "venta.boletos-emitidos";
+    /// <summary>Se programó un viaje (capacidad para la ocupación). Lo consume Reportes.</summary>
+    public const string ViajeProgramado = "viaje.programado";
 }
 
 public static class Colas
@@ -28,13 +36,19 @@ public static class Colas
     public const string Ventas = "ventas.eventos-pagos";
     /// <summary>Cola de Cosmos.Pagos: ventas fallidas y anulaciones (devoluciones).</summary>
     public const string Pagos = "pagos.eventos-ventas";
+    /// <summary>
+    /// Cola de Cosmos.Reportes (modelo de lectura CQRS). Se declara aunque Reportes no esté corriendo
+    /// (perfil opcional): los eventos esperan en ella y, al activarlo, reconstruye su historia completa.
+    /// </summary>
+    public const string Reportes = "reportes.eventos";
 
-    /// <summary>Cola -> claves de enrutamiento enlazadas. Ambos servicios declaran la topología completa,
-    /// así ningún evento se pierde por publicarse antes de que el otro servicio haya arrancado.</summary>
+    /// <summary>Cola -> claves de enrutamiento enlazadas. Todos los servicios declaran la topología completa,
+    /// así ningún evento se pierde por publicarse antes de que el servicio que lo consume haya arrancado.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Enlaces = new Dictionary<string, string[]>
     {
         [Ventas] = [Eventos.PagoConfirmado, Eventos.PagoRechazado],
-        [Pagos] = [Eventos.VentaFallida, Eventos.BoletosAnulados]
+        [Pagos] = [Eventos.VentaFallida, Eventos.BoletosAnulados],
+        [Reportes] = [Eventos.ViajeProgramado, Eventos.BoletosEmitidos, Eventos.BoletosAnulados, Eventos.PagoConfirmado]
     };
 
     public static string Muertos(string cola) => cola + ".dlq";
@@ -51,6 +65,28 @@ public record VentaFallidaEvento(int IdReserva, int IdPago, decimal Monto, strin
 
 public record BoletoAnuladoInfo(int IdBoleto, string Codigo, short NumeroAsiento, decimal Precio);
 
+/// <param name="IdPago">Pago de Cosmos.Pagos que cobró la venta; null si se cobró en efectivo (ventanilla).</param>
 public record BoletosAnuladosEvento(
-    int IdVenta, int IdReserva, int IdPago, IReadOnlyList<BoletoAnuladoInfo> Boletos, decimal MontoDevolver, string AnuladoPor,
-    string? Motivo = null);
+    int IdVenta, int IdReserva, int? IdPago, IReadOnlyList<BoletoAnuladoInfo> Boletos, decimal MontoDevolver, string AnuladoPor,
+    string? Motivo = null, DateTime? FechaAnulacion = null);
+
+/// <summary>Datos del viaje, copiados en los eventos de venta para que el lector no tenga que consultarlos.</summary>
+public record ViajeInfo(int IdViaje, int IdRuta, string Origen, string Destino, DateTime FechaHoraSalida, string TipoServicio, string BusNumeroInterno);
+
+public record ViajeProgramadoEvento(ViajeInfo Viaje, int TotalAsientos, DateTime FechaProgramacion);
+
+public record BoletoEmitidoInfo(int IdBoleto, string Codigo, short NumeroAsiento, decimal Precio);
+
+/// <param name="Canal">VENTANILLA (efectivo, confirmación directa) o EN_LINEA (QR, Cosmos.Pagos).</param>
+/// <param name="Sucursal">Sucursal del usuario que hizo la reserva; null en las compras en línea.</param>
+public record BoletosEmitidosEvento(
+    int IdVenta, int IdReserva, DateTime FechaVenta, string Canal, int? IdPago,
+    int IdUsuarioVendedor, string UsernameVendedor, string? Sucursal,
+    string ClienteDocumento, string ClienteNombre,
+    ViajeInfo Viaje, IReadOnlyList<BoletoEmitidoInfo> Boletos, decimal Total);
+
+public static class Canales
+{
+    public const string Ventanilla = "VENTANILLA";
+    public const string EnLinea = "EN_LINEA";
+}

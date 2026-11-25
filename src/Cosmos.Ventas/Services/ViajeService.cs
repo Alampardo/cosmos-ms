@@ -1,3 +1,4 @@
+using Cosmos.Mensajeria;
 using Cosmos.Ventas.Clients;
 using Cosmos.Ventas.DTOs;
 using Cosmos.Ventas.Exceptions;
@@ -11,6 +12,7 @@ public class ViajeService(
     IViajeRepository viajes,
     IReservaService reservas,
     IUnitOfWork uow,
+    IOutbox outbox,
     ICatalogoClient catalogo) : IViajeService
 {
     public async Task<ViajeDto> ProgramarAsync(ProgramarViajeDto dto, UsuarioActual usuario)
@@ -78,7 +80,16 @@ public class ViajeService(
         };
 
         await viajes.AgregarAsync(viaje);
-        await uow.GuardarCambiosAsync(); // viaje + asientos en una sola transacción implícita
+        await using (var tx = await uow.IniciarTransaccionAsync())
+        {
+            await uow.GuardarCambiosAsync();
+            // Para Reportes (ocupación): el evento necesita el id del viaje, así que va después del primer
+            // guardado pero dentro de la misma transacción.
+            outbox.Agregar(Eventos.ViajeProgramado, new ViajeProgramadoEvento(viaje.Info(), viaje.Asientos.Count, DateTime.Now));
+            await uow.GuardarCambiosAsync();
+            await tx.CommitAsync();
+        }
+        outbox.AvisarPublicador();
         return await ObtenerAsync(viaje.IdViaje);
     }
 

@@ -105,6 +105,7 @@ public class VentasDbContext(DbContextOptions<VentasDbContext> options) : DbCont
             e.Property(x => x.IdCliente).HasColumnName("id_cliente");
             e.Property(x => x.IdUsuario).HasColumnName("id_usuario");
             e.Property(x => x.Username).HasColumnName("username");
+            e.Property(x => x.Sucursal).HasColumnName("sucursal");
             e.Property(x => x.FechaCreacion).HasColumnName("fecha_creacion");
             e.Property(x => x.ExpiraEn).HasColumnName("expira_en");
             e.Property(x => x.Total).HasColumnName("total").HasPrecision(10, 2);
@@ -138,6 +139,7 @@ public class VentasDbContext(DbContextOptions<VentasDbContext> options) : DbCont
             e.Property(x => x.IdCliente).HasColumnName("id_cliente");
             e.Property(x => x.IdUsuarioVendedor).HasColumnName("id_usuario_vendedor");
             e.Property(x => x.UsernameVendedor).HasColumnName("username_vendedor");
+            e.Property(x => x.Sucursal).HasColumnName("sucursal");
             e.Property(x => x.Fecha).HasColumnName("fecha");
             e.Property(x => x.Total).HasColumnName("total").HasPrecision(10, 2);
             e.Property(x => x.OrigenConfirmacion).HasColumnName("origen_confirmacion");
