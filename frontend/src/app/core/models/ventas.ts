@@ -74,6 +74,27 @@ export interface PersonaGuardar extends Persona {
 
 export interface ClienteGuardar extends PersonaGuardar {
   email?: string | null;
+  /** Solo en la gestión de clientes (yyyy-MM-dd); la reserva no la envía y no la borra. */
+  fechaNacimiento?: string | null;
+}
+
+/** Cliente con el resumen de sus compras (gestión de clientes, CLIENTES_GESTIONAR). */
+export interface ClienteFicha extends Persona {
+  idCliente: number;
+  telefono: string | null;
+  email: string | null;
+  /** yyyy-MM-dd, opcional. */
+  fechaNacimiento: string | null;
+  /** Años cumplidos, calculados por Ventas al consultar; null sin fecha de nacimiento. */
+  edad: number | null;
+  fechaRegistro: string;
+  /** Todas sus ventas, confirmadas o anuladas. */
+  compras: number;
+  /** Suma de sus ventas confirmadas. */
+  totalComprado: number;
+  ultimaCompra: string | null;
+  /** False si alguna reserva lo usa: no se elimina para no perder su historia. */
+  puedeEliminar: boolean;
 }
 
 export interface PasajeroGuardar extends PersonaGuardar {

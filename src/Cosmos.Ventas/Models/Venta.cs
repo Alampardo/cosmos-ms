@@ -15,6 +15,8 @@ public class Cliente
     public string Apellidos { get; set; } = null!;
     public string? Telefono { get; set; }
     public string? Email { get; set; }
+    /// <summary>Opcional. La edad no se guarda: se calcula al consultar (ver Edades).</summary>
+    public DateOnly? FechaNacimiento { get; set; }
     public DateTime FechaRegistro { get; set; } = DateTime.Now;
 }
 

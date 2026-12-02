@@ -60,6 +60,22 @@ public interface IPersonaRepository
     Task<int> GuardarPasajeroAsync(Pasajero pasajero);
 }
 
+/// <summary>Gestión de clientes: ficha con el resumen de compras, alta, edición y baja.</summary>
+public interface IClienteRepository
+{
+    /// <summary>Búsqueda por documento, nombre, teléfono o correo (texto) o por documento exacto, paginada en la base.</summary>
+    Task<PaginaDto<ClienteFichaDto>> ListarAsync(string? texto, string? documento, Paginacion pagina);
+    Task<ClienteFichaDto?> ObtenerFichaAsync(int id);
+    /// <summary>Entidad con seguimiento de cambios, para editarla o eliminarla.</summary>
+    Task<Cliente?> ObtenerAsync(int id);
+    Task<bool> ExisteDocumentoAsync(string documento, int? excluirId = null);
+    /// <summary>True si alguna reserva (y por lo tanto alguna venta) lo usa.</summary>
+    Task<bool> TieneReservasAsync(int id);
+    void Agregar(Cliente cliente);
+    void Eliminar(Cliente cliente);
+    Task GuardarCambiosAsync();
+}
+
 public interface IVentaRepository
 {
     Task AgregarAsync(Venta venta);
@@ -74,8 +90,8 @@ public interface IVentaRepository
     /// <summary>Boleto para modificarlo dentro de una transacción (los asientos se bloquean aparte).</summary>
     Task<Boleto?> ObtenerBoletoAsync(int idBoleto);
     Task<bool> PasajeroTieneBoletoVigenteAsync(int idViaje, int idPasajero);
-    /// <summary>Ventas (todas, o de un usuario) con filtros, paginadas en la base.</summary>
-    Task<PaginaDto<VentaResumenDto>> ListarAsync(int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion pagina);
+    /// <summary>Ventas (todas, o de un usuario) con filtros, paginadas en la base. idCliente: solo las de ese cliente.</summary>
+    Task<PaginaDto<VentaResumenDto>> ListarAsync(int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion pagina, int? idCliente = null);
     /// <summary>Boletos de las ventas hechas por el usuario, paginados en la base.</summary>
     Task<PaginaDto<BoletoHistorialDto>> ListarBoletosAsync(int idUsuario, EstadoBoleto? estado, bool soloProximos, DateTime ahora, Paginacion pagina);
 }

@@ -118,6 +118,7 @@ INSERT INTO permiso (codigo, nombre, descripcion) VALUES
   ('VENTAS_VER',          'Ver ventas',           'Consultar ventas y reservas de cualquier usuario'),
   ('VENTAS_ANULAR',       'Anular ventas',        'Anular boletos vendidos y cancelar reservas de otros usuarios'),
   ('VENTAS_EFECTIVO',     'Venta en ventanilla',  'Cobrar en efectivo y confirmar la venta sin pasar por Pagos'),
+  ('CLIENTES_GESTIONAR',  'Gestionar clientes',   'Buscar, registrar y corregir clientes y eliminar los que no compraron'),
   ('PAGOS_REGISTRAR',     'Registrar pagos',      'Pedir el cobro (QR) de una reserva propia y consultar sus pagos'),
   ('PAGOS_GESTIONAR',     'Gestionar pagos',      'Ver los pagos de cualquier usuario y procesar devoluciones'),
   ('MANIFIESTO_VER',      'Ver manifiesto',       'Consultar e imprimir el manifiesto de pasajeros de una salida'),
@@ -131,7 +132,7 @@ SELECT r.id_rol, p.id_permiso FROM rol r CROSS JOIN permiso p WHERE r.nombre = '
 -- VENDEDOR
 INSERT INTO rol_permiso (id_rol, id_permiso)
 SELECT r.id_rol, p.id_permiso FROM rol r JOIN permiso p
-  ON p.codigo IN ('CATALOGO_VER','VENTAS_CREAR','VENTAS_VER','VENTAS_EFECTIVO','PAGOS_REGISTRAR')
+  ON p.codigo IN ('CATALOGO_VER','VENTAS_CREAR','VENTAS_VER','VENTAS_EFECTIVO','CLIENTES_GESTIONAR','PAGOS_REGISTRAR')
 WHERE r.nombre = 'VENDEDOR';
 
 -- DESPACHADOR

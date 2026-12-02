@@ -58,7 +58,7 @@ public interface IVentaService
 {
     Task<VentaDto> ObtenerAsync(int id, UsuarioActual usuario);
     /// <summary>Ventas propias; con VENTAS_VER, todas. Paginadas en la base.</summary>
-    Task<PaginaDto<VentaResumenDto>> ListarAsync(DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion pagina, UsuarioActual usuario);
+    Task<PaginaDto<VentaResumenDto>> ListarAsync(DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion pagina, UsuarioActual usuario, int? idCliente = null);
     /// <summary>Historial de boletos de las compras del usuario, paginado en la base.</summary>
     Task<PaginaDto<BoletoHistorialDto>> ListarBoletosAsync(EstadoBoleto? estado, bool soloProximos, Paginacion pagina, UsuarioActual usuario);
     /// <summary>
@@ -67,4 +67,15 @@ public interface IVentaService
     /// </summary>
     Task<VentaDto> AnularAsync(int idVenta, AnularDto dto, UsuarioActual usuario);
     Task<VentaDto> ReprogramarAsync(int idBoleto, ReprogramarDto dto, UsuarioActual usuario);
+}
+
+/// <summary>Gestión de clientes (CLIENTES_GESTIONAR).</summary>
+public interface IClienteService
+{
+    Task<PaginaDto<ClienteFichaDto>> ListarAsync(string? texto, string? documento, Paginacion pagina);
+    Task<ClienteFichaDto> ObtenerAsync(int id);
+    Task<ClienteFichaDto> CrearAsync(ClienteGuardarDto dto);
+    Task<ClienteFichaDto> ActualizarAsync(int id, ClienteGuardarDto dto);
+    /// <summary>Solo si ninguna reserva lo usa (409 en caso contrario).</summary>
+    Task EliminarAsync(int id);
 }

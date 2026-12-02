@@ -166,6 +166,46 @@ public class PersonaRepository(VentasDbContext db) : IPersonaRepository
     }
 }
 
+public class ClienteRepository(VentasDbContext db) : IClienteRepository
+{
+    /// <summary>Ficha con el resumen de compras calculado en la base (subconsultas por cliente).</summary>
+    private IQueryable<ClienteFichaDto> Fichas(IQueryable<Cliente> q) => q.Select(c => new ClienteFichaDto(
+        c.IdCliente, c.Documento, c.Nombres, c.Apellidos, c.Telefono, c.Email, c.FechaNacimiento, c.FechaRegistro,
+        db.Ventas.Count(v => v.IdCliente == c.IdCliente),
+        db.Ventas.Where(v => v.IdCliente == c.IdCliente && v.Estado == EstadoVenta.CONFIRMADA).Sum(v => (decimal?)v.Total) ?? 0,
+        db.Ventas.Where(v => v.IdCliente == c.IdCliente).Max(v => (DateTime?)v.Fecha),
+        !db.Reservas.Any(r => r.IdCliente == c.IdCliente)));
+
+    public async Task<PaginaDto<ClienteFichaDto>> ListarAsync(string? texto, string? documento, Paginacion p)
+    {
+        var t = string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+        var d = string.IsNullOrWhiteSpace(documento) ? null : documento.Trim();
+        var q = db.Clientes.AsNoTracking()
+            .Where(c => (d == null || c.Documento == d) &&
+                        (t == null || c.Documento.Contains(t) || c.Nombres.Contains(t) || c.Apellidos.Contains(t) ||
+                         (c.Nombres + " " + c.Apellidos).Contains(t) ||
+                         (c.Telefono != null && c.Telefono.Contains(t)) || (c.Email != null && c.Email.Contains(t))));
+        var total = await q.CountAsync();
+        var items = await Fichas(q.OrderBy(c => c.Apellidos).ThenBy(c => c.Nombres).ThenBy(c => c.IdCliente)
+            .Skip(p.Saltar).Take(p.Tamano)).ToListAsync();
+        return new PaginaDto<ClienteFichaDto>(items, total, p.Pagina, p.Tamano);
+    }
+
+    public Task<ClienteFichaDto?> ObtenerFichaAsync(int id) =>
+        Fichas(db.Clientes.AsNoTracking().Where(c => c.IdCliente == id)).FirstOrDefaultAsync();
+
+    public Task<Cliente?> ObtenerAsync(int id) => db.Clientes.FirstOrDefaultAsync(c => c.IdCliente == id);
+
+    public Task<bool> ExisteDocumentoAsync(string documento, int? excluirId = null) =>
+        db.Clientes.AnyAsync(c => c.Documento == documento && c.IdCliente != excluirId);
+
+    public Task<bool> TieneReservasAsync(int id) => db.Reservas.AnyAsync(r => r.IdCliente == id);
+
+    public void Agregar(Cliente cliente) => db.Clientes.Add(cliente);
+    public void Eliminar(Cliente cliente) => db.Clientes.Remove(cliente);
+    public Task GuardarCambiosAsync() => db.SaveChangesAsync();
+}
+
 public class VentaRepository(VentasDbContext db) : IVentaRepository
 {
     public async Task AgregarAsync(Venta venta) => await db.Ventas.AddAsync(venta);
@@ -201,13 +241,14 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
         db.Boletos.AnyAsync(b => b.IdViaje == idViaje && b.IdPasajero == idPasajero && b.Estado == EstadoBoleto.VIGENTE);
 
     public async Task<PaginaDto<VentaResumenDto>> ListarAsync(
-        int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion p)
+        int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion p, int? idCliente = null)
     {
         var desdeF = desde?.ToDateTime(TimeOnly.MinValue);
         var hastaF = hasta?.AddDays(1).ToDateTime(TimeOnly.MinValue);
         var t = string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
         var q = db.Ventas.AsNoTracking()
             .Where(v => (idUsuario == null || v.IdUsuarioVendedor == idUsuario) &&
+                        (idCliente == null || v.IdCliente == idCliente) &&
                         (desdeF == null || v.Fecha >= desdeF) &&
                         (hastaF == null || v.Fecha < hastaF) &&
                         (estado == null || v.Estado == estado) &&

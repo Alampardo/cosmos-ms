@@ -11,6 +11,7 @@ export const Permiso = {
   VentasVer: 'VENTAS_VER',
   VentasAnular: 'VENTAS_ANULAR',
   VentasEfectivo: 'VENTAS_EFECTIVO',
+  ClientesGestionar: 'CLIENTES_GESTIONAR',
   PagosRegistrar: 'PAGOS_REGISTRAR',
   PagosGestionar: 'PAGOS_GESTIONAR',
   ManifiestoVer: 'MANIFIESTO_VER',

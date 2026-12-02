@@ -40,11 +40,13 @@ builder.Services.AddScoped<IViajeRepository, ViajeRepository>();
 builder.Services.AddScoped<IReservaRepository, ReservaRepository>();
 builder.Services.AddScoped<IPersonaRepository, PersonaRepository>();
 builder.Services.AddScoped<IVentaRepository, VentaRepository>();
+builder.Services.AddScoped<IClienteRepository, ClienteRepository>();
 
 builder.Services.AddScoped<IViajeService, ViajeService>();
 builder.Services.AddScoped<IReservaService, ReservaService>();
 builder.Services.AddScoped<IConfirmacionVentaService, ConfirmacionVentaService>();
 builder.Services.AddScoped<IVentaService, VentaService>();
+builder.Services.AddScoped<IClienteService, ClienteService>();
 builder.Services.AddHostedService<ExpiracionReservasWorker>();
 
 // ---------- Eventos (RabbitMQ, SAGA por coreografía con Pagos) ----------
@@ -83,7 +85,8 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Politicas.ProgramarViajes, p => p.RequireClaim("permiso", Permisos.ViajesProgramar))
     .AddPolicy(Politicas.Vender, p => p.RequireClaim("permiso", Permisos.VentasCrear))
     .AddPolicy(Politicas.Anular, p => p.RequireClaim("permiso", Permisos.VentasAnular))
-    .AddPolicy(Politicas.ConfirmarDirecto, p => p.RequireClaim("permiso", Permisos.VentasEfectivo));
+    .AddPolicy(Politicas.ConfirmarDirecto, p => p.RequireClaim("permiso", Permisos.VentasEfectivo))
+    .AddPolicy(Politicas.GestionarClientes, p => p.RequireClaim("permiso", Permisos.ClientesGestionar));
 
 // ---------- API ----------
 builder.Services.AddControllers()

@@ -67,6 +67,7 @@ CREATE TABLE cliente (
     apellidos       VARCHAR(100)  NOT NULL,
     telefono        VARCHAR(20)   NULL,
     email           VARCHAR(150)  NULL,
+    fecha_nacimiento DATE         NULL,             -- opcional; la edad se calcula al consultar
     fecha_registro  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_cliente_documento UNIQUE (documento)
 ) ENGINE = InnoDB;

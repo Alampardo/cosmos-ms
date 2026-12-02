@@ -42,6 +42,9 @@ export const pantallas: Routes = [
   // El detalle lo ve el dueño de la venta o quien tenga VENTAS_VER (lo decide Ventas).
   pantalla('consultas/ventas/:id', Permiso.VentasCrear, null,
     () => import('./features/consultas/venta-detalle.component').then(m => m.VentaDetalleComponent)),
+  ...crud('clientes', Permiso.ClientesGestionar, { seccion: Venta, etiqueta: 'Clientes', icono: 'cliente' },
+    () => import('./features/clientes/clientes.component').then(m => m.ClientesComponent),
+    () => import('./features/clientes/clientes.component').then(m => m.ClienteFormComponent)),
 
   // ---------------- Operación
   pantalla('operacion/viajes', Permiso.ViajesProgramar, { seccion: 'Operación', etiqueta: 'Viajes', icono: 'reloj' },

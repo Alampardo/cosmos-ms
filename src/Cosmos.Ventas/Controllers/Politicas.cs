@@ -13,4 +13,6 @@ public static class Politicas
     public const string ConfirmarDirecto = "ConfirmarDirecto";
     /// <summary>Anular boletos vendidos: permiso VENTAS_ANULAR.</summary>
     public const string Anular = "Anular";
+    /// <summary>Gestión de clientes (buscar, registrar, corregir y eliminar): permiso CLIENTES_GESTIONAR.</summary>
+    public const string GestionarClientes = "GestionarClientes";
 }

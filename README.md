@@ -21,7 +21,7 @@ src/
 frontend/                      ← Angular 19 (:4200), habla SOLO con el gateway :5000
 tests/
   Cosmos.Seguridad.Tests/      ← bloqueo de cuentas por intentos fallidos, contra MySQL real
-  Cosmos.Ventas.Tests/         ← concurrencia, reprogramación y eventos del SAGA, contra MySQL real
+  Cosmos.Ventas.Tests/         ← concurrencia, reprogramación, clientes y eventos del SAGA, contra MySQL real
   Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y Libélula (con su API simulada)
   Cosmos.Reportes.Tests/       ← idempotencia y totales de los reportes, contra MongoDB real
 scripts/
@@ -43,14 +43,27 @@ ejecutar más de una vez:
 | Archivo | Cambio |
 |---|---|
 | `2026-12-02_bloqueo_cuentas_y_reprogramacion.sql` | `usuario.intentos_fallidos` y `bloqueado_hasta` (HU08); en `boleto`, el estado REPROGRAMADO y los datos de la reprogramación (HU32) |
+| `2026-12-02_sucursales_paradas.sql` | Catálogo: tablas `sucursal` y `ruta_parada`, con datos de prueba (ver *Bases ya creadas: migración del 2026-12-02*) |
+| `2026-12-02_gestion_clientes.sql` | Seguridad: permiso `CLIENTES_GESTIONAR`, sumado a ADMIN y VENDEDOR y concedido a los usuarios que ya tienen esos roles; Ventas: `cliente.fecha_nacimiento` (opcional) |
 
 ```powershell
-# Docker (como root: los usuarios de los servicios no pueden cambiar el esquema)
+# Docker (como root: los usuarios de los servicios no pueden cambiar el esquema). Repetir con cada archivo.
 Get-Content db\migraciones\2026-12-02_bloqueo_cuentas_y_reprogramacion.sql -Raw |
-  docker compose exec -T mariadb mariadb -uroot -p"<MARIADB_ROOT_PASSWORD>"
+  docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4'
 # XAMPP
-C:\xampp\mysql\bin\mysql.exe -uroot < db\migraciones\2026-12-02_bloqueo_cuentas_y_reprogramacion.sql
+Get-Content db\migraciones\2026-12-02_bloqueo_cuentas_y_reprogramacion.sql -Raw |
+  C:\xampp\mysql\bin\mysql.exe -uroot --default-character-set=utf8mb4
 ```
+
+Después de aplicarlas:
+- **Sucursal del admin.** Un usuario creado antes de las sucursales no tiene una y no puede cobrar en
+  efectivo: asignársela en Seguridad > Usuarios (el admin, por ejemplo, `Terminal Santa Cruz`).
+- **Permisos nuevos.** Cada usuario debe cerrar sesión y volver a entrar para que su token traiga
+  `CLIENTES_GESTIONAR` y su sucursal.
+- **Bases creadas con la ciudad "Santa Cruz".** Los datos de prueba de `sucursales_paradas` buscan la
+  ciudad por el nombre `Santa Cruz de la Sierra`. Si en la base se llama `Santa Cruz`, no se cargan la
+  terminal ni las paradas de esa ciudad; se puede ejecutar el script reemplazando el nombre:
+  `(Get-Content db\migraciones\2026-12-02_sucursales_paradas.sql -Raw) -replace "'Santa Cruz de la Sierra'", "'Santa Cruz'" | docker compose exec -T mariadb sh -c '...'`.
 
 ## Con Docker
 
@@ -603,12 +616,35 @@ Flota Cosmos: reemplácelos antes de la presentación.
 | POST | /api/ventas/{id}/anular `{motivo, idBoletos?}` | VENTAS_ANULAR. El **motivo** es obligatorio y queda en cada boleto (sin idBoletos: todos los vigentes) |
 | GET | /api/boletos?estado=&proximos=&pagina=&tamano= | historial de boletos de las compras del usuario. **Paginado en la base** |
 | POST | /api/boletos/{id}/reprogramar `{idViaje, numeroAsiento, motivo}` | VENTAS_ANULAR. Traslada el boleto a otro viaje (ver *Reprogramación*) |
+| GET | /api/clientes?q=&documento=&pagina=&tamano= | CLIENTES_GESTIONAR. `q`: documento, nombre, teléfono o correo; `documento`: coincidencia exacta. Cada cliente con su resumen de compras. **Paginado en la base** |
+| GET | /api/clientes/{id} | CLIENTES_GESTIONAR |
+| POST / PUT | /api/clientes, /api/clientes/{id} `{documento, nombres, apellidos, telefono?, email?, fechaNacimiento?}` | CLIENTES_GESTIONAR (ver *Gestión de clientes*) |
+| DELETE | /api/clientes/{id} | CLIENTES_GESTIONAR. Solo si no tiene reservas ni compras (si no, 409) |
+
+`GET /api/ventas` acepta además `idCliente` (las compras de un cliente, para su ficha).
 
 Permisos (los emite Cosmos.Seguridad): `VIAJES_PROGRAMAR` programar viajes, `VENTAS_CREAR`
 vender boletos, `VENTAS_VER` ver ventas y reservas ajenas, `VENTAS_ANULAR` anular boletos y
 cancelar reservas ajenas, `VENTAS_EFECTIVO` cobrar en ventanilla y confirmar sin pasar por Pagos
-(antes se decidía por el nombre del rol). En los datos iniciales solo ADMIN tiene `VIAJES_PROGRAMAR`
-y `VENTAS_ANULAR`; ADMIN y VENDEDOR tienen `VENTAS_EFECTIVO`. Se pueden asignar a otros roles desde Seguridad.
+(antes se decidía por el nombre del rol), `CLIENTES_GESTIONAR` gestionar clientes. En los datos iniciales
+solo ADMIN tiene `VIAJES_PROGRAMAR` y `VENTAS_ANULAR`; ADMIN y VENDEDOR tienen `VENTAS_EFECTIVO` y
+`CLIENTES_GESTIONAR`. Se pueden asignar a otros roles desde Seguridad.
+
+**Gestión de clientes.** El cliente es quien compra (puede no viajar). Al reservar, Ventas ya lo registra o
+actualiza por su documento; la pantalla **Venta > Clientes** sirve para buscarlo, corregir sus datos,
+registrarlo antes de su primera compra y ver sus compras.
+- El documento (CI o NIT, 4 a 20 letras, números o guiones) es único y se guarda en mayúsculas; el correo, en
+  minúsculas. Si dos altas del mismo documento llegan a la vez, el índice único deja pasar una y la otra
+  recibe 409.
+- Corregir el documento no rompe la historia: las ventas apuntan al cliente por su id.
+- **Fecha de nacimiento y edad.** La fecha es opcional (no futura, hasta 120 años). La edad no se guarda,
+  porque cambia con el tiempo: Ventas la calcula al consultar (`edad` en la ficha) y resta un año si todavía
+  no llegó el cumpleaños. La reserva no envía la fecha, así que comprar no la borra. Para exigirla (por
+  ejemplo, edad mínima del comprador) basta una validación en `ClienteService` y el campo obligatorio en la
+  pantalla.
+- Un cliente con reservas o compras no se elimina (409), para no perder su historia.
+- En la venta, con `CLIENTES_GESTIONAR`, al escribir el CI o NIT de un cliente ya registrado se completan
+  sus datos vacíos. Un pasajero no tiene el permiso: no puede consultar los datos de otros compradores.
 
 Las listas que crecen sin límite (búsqueda de viajes, ventas, boletos) se paginan en la base
 (`COUNT` + `OFFSET/LIMIT`) y responden `{items, total, pagina, tamano, paginas}`; el tamaño máximo es
@@ -731,6 +767,17 @@ Consultas (`ConsultasTests`):
 - La venta trae el QR de cada boleto; la reserva informa sus segundos restantes.
 - Consultar una reserva vencida la marca EXPIRADA aunque el proceso en segundo plano no haya pasado.
 - Confirmar en ventanilla exige VENTAS_EFECTIVO, no el nombre del rol (un rol "CAJERO" con el permiso puede).
+
+Gestión de clientes (`ClientesTests`):
+
+- Alta (documento en mayúsculas, correo en minúsculas), búsqueda por texto y por documento exacto, edición;
+  documento repetido al crear o al editar → 409; documento inválido → 400.
+- La ficha resume las compras (cantidad, total, última); `/api/ventas?idCliente=` lista las suyas; un cliente con
+  compras no se elimina (409) y uno sin compras sí.
+- Sin `CLIENTES_GESTIONAR` → 403, aunque el rol se llame VENDEDOR; un PASAJERO tampoco entra.
+- La edad se calcula desde la fecha de nacimiento (29 si cumple 30 mañana); fecha futura o de más de 120 años → 400;
+  reservar con el mismo documento no borra la fecha.
+- 8 altas simultáneas del mismo documento → 1 cliente (201) y 7 conflictos (409).
 
 ---
 

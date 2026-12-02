@@ -27,6 +27,8 @@ public static class Permisos
     public const string VentasAnular = "VENTAS_ANULAR";
     /// <summary>Cobrar en ventanilla (efectivo) y confirmar la venta sin pasar por Pagos.</summary>
     public const string VentasEfectivo = "VENTAS_EFECTIVO";
+    /// <summary>Gestión de clientes: buscarlos, registrarlos, corregir sus datos y eliminar los que no compraron.</summary>
+    public const string ClientesGestionar = "CLIENTES_GESTIONAR";
 }
 
 public class ReservasOptions
@@ -36,6 +38,24 @@ public class ReservasOptions
     public int MinutosExpiracion { get; set; } = 15;
     /// <summary>Cada cuánto corre el proceso que libera las reservas vencidas.</summary>
     public int IntervaloLimpiezaSegundos { get; set; } = 30;
+}
+
+/// <summary>Edad a partir de la fecha de nacimiento (no se guarda: cambia con el tiempo).</summary>
+public static class Edades
+{
+    /// <summary>Edad máxima aceptada al registrar una fecha de nacimiento.</summary>
+    public const int Maxima = 120;
+
+    /// <summary>Años cumplidos a la fecha dada (null si no hay fecha de nacimiento).</summary>
+    public static int? Calcular(DateOnly? nacimiento, DateOnly hoy)
+    {
+        if (nacimiento is not { } n) return null;
+        var edad = hoy.Year - n.Year;
+        if (hoy < n.AddYears(edad)) edad--; // todavía no cumplió años este año
+        return edad;
+    }
+
+    public static int? Hoy(DateOnly? nacimiento) => Calcular(nacimiento, DateOnly.FromDateTime(DateTime.Now));
 }
 
 public static class Dias

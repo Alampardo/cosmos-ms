@@ -69,10 +69,10 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>Como el admin que siembra Seguridad: con sucursal, porque sin ella no se cobra en efectivo.</summary>
     public HttpClient Admin() => Cliente(1, "admin", ["ADMIN"],
-        ["CATALOGO_GESTIONAR", "VIAJES_PROGRAMAR", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_ANULAR", "VENTAS_EFECTIVO", "PAGOS_REGISTRAR"], "Terminal Santa Cruz");
+        ["CATALOGO_GESTIONAR", "VIAJES_PROGRAMAR", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_ANULAR", "VENTAS_EFECTIVO", "CLIENTES_GESTIONAR", "PAGOS_REGISTRAR"], "Terminal Santa Cruz");
 
     public HttpClient Vendedor(int id, string? sucursal = "Terminal Santa Cruz") => Cliente(id, $"vendedor{id}", ["VENDEDOR"],
-        ["CATALOGO_VER", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_EFECTIVO", "PAGOS_REGISTRAR"], sucursal);
+        ["CATALOGO_VER", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_EFECTIVO", "CLIENTES_GESTIONAR", "PAGOS_REGISTRAR"], sucursal);
 
     public HttpClient Pasajero(int id) => Cliente(id, $"pasajero{id}", ["PASAJERO"],
         ["CATALOGO_VER", "VENTAS_CREAR", "PAGOS_REGISTRAR"]);

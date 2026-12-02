@@ -204,6 +204,18 @@
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
+      "UpstreamPathTemplate": "/api/clientes",
+      "DownstreamPathTemplate": "/api/clientes", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/clientes/{id}",
+      "DownstreamPathTemplate": "/api/clientes/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
       "UpstreamPathTemplate": "/api/boletos",
       "DownstreamPathTemplate": "/api/boletos", "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],

@@ -56,13 +56,14 @@ public class VentasController(IVentaService ventas) : ControllerBase
 {
     /// <summary>
     /// Ventas propias (con VENTAS_VER, todas). Filtros: fecha de venta desde/hasta, estado y texto
-    /// (documento o nombre del cliente, o código de boleto). Paginado en la base.
+    /// (documento o nombre del cliente, o código de boleto) e idCliente (las compras de un cliente, para su
+    /// ficha en la gestión de clientes). Paginado en la base.
     /// </summary>
     [HttpGet]
     public async Task<ActionResult<PaginaDto<VentaResumenDto>>> Listar(
         [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, [FromQuery] EstadoVenta? estado, [FromQuery] string? q,
-        [FromQuery] int? pagina, [FromQuery] int? tamano) =>
-        Ok(await ventas.ListarAsync(desde, hasta, estado, q, Paginacion.Crear(pagina, tamano), UsuarioActual.Desde(User)));
+        [FromQuery] int? idCliente, [FromQuery] int? pagina, [FromQuery] int? tamano) =>
+        Ok(await ventas.ListarAsync(desde, hasta, estado, q, Paginacion.Crear(pagina, tamano), UsuarioActual.Desde(User), idCliente));
 
     /// <summary>Venta con sus boletos. El vendedor ve las suyas; con VENTAS_VER, todas.</summary>
     [HttpGet("{id:int}")]

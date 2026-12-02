@@ -81,6 +81,7 @@ public class VentasDbContext(DbContextOptions<VentasDbContext> options) : DbCont
             e.Property(x => x.Apellidos).HasColumnName("apellidos");
             e.Property(x => x.Telefono).HasColumnName("telefono");
             e.Property(x => x.Email).HasColumnName("email");
+            e.Property(x => x.FechaNacimiento).HasColumnName("fecha_nacimiento");
             e.Property(x => x.FechaRegistro).HasColumnName("fecha_registro");
         });
 

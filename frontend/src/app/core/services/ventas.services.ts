@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { api, parametros } from '../http/api';
 import {
-  BoletoHistorial, CrearReserva, EstadoBoleto, EstadoVenta, EstadoViaje, Pago, Pagina, PlanoViaje, Reserva, Venta,
+  BoletoHistorial, ClienteFicha, ClienteGuardar, CrearReserva, EstadoBoleto, EstadoVenta, EstadoViaje, Pago, Pagina, PlanoViaje, Reserva, Venta,
   VentaResumen, Viaje
 } from '../models/ventas';
 
@@ -70,8 +70,8 @@ export class ReservasService {
 export class VentasService {
   private readonly http = inject(HttpClient);
 
-  /** Ventas propias (con VENTAS_VER, todas), paginadas en el backend. */
-  listar(filtros: { desde?: string | null; hasta?: string | null; estado?: EstadoVenta | null; q?: string | null } & PaginaPedida): Observable<Pagina<VentaResumen>> {
+  /** Ventas propias (con VENTAS_VER, todas), paginadas en el backend. idCliente: las compras de un cliente. */
+  listar(filtros: { desde?: string | null; hasta?: string | null; estado?: EstadoVenta | null; q?: string | null; idCliente?: number | null } & PaginaPedida): Observable<Pagina<VentaResumen>> {
     return this.http.get<Pagina<VentaResumen>>(api('/api/ventas'), { params: parametros(filtros) });
   }
 
@@ -88,6 +88,40 @@ export class VentasService {
   /** Traslada un boleto vigente a otro viaje de la misma ruta y tipo de servicio (VENTAS_ANULAR). */
   reprogramar(idBoleto: number, dto: { idViaje: number; numeroAsiento: number; motivo: string }): Observable<Venta> {
     return this.http.post<Venta>(api(`/api/boletos/${idBoleto}/reprogramar`), dto);
+  }
+}
+
+/** Gestión de clientes en Cosmos.Ventas (CLIENTES_GESTIONAR). */
+@Injectable({ providedIn: 'root' })
+export class ClientesService {
+  private readonly http = inject(HttpClient);
+
+  /** Búsqueda por documento, nombre, teléfono o correo, paginada en el backend. */
+  listar(filtros: { q?: string | null } & PaginaPedida): Observable<Pagina<ClienteFicha>> {
+    return this.http.get<Pagina<ClienteFicha>>(api('/api/clientes'), { params: parametros(filtros) });
+  }
+
+  /** Cliente ya registrado con ese documento exacto, o null. */
+  porDocumento(documento: string): Observable<ClienteFicha | null> {
+    return this.http.get<Pagina<ClienteFicha>>(api('/api/clientes'), { params: parametros({ documento, pagina: 1, tamano: 1 }) })
+      .pipe(map(p => p.items[0] ?? null));
+  }
+
+  obtener(id: number): Observable<ClienteFicha> {
+    return this.http.get<ClienteFicha>(api(`/api/clientes/${id}`));
+  }
+
+  crear(dto: ClienteGuardar): Observable<ClienteFicha> {
+    return this.http.post<ClienteFicha>(api('/api/clientes'), dto);
+  }
+
+  actualizar(id: number, dto: ClienteGuardar): Observable<ClienteFicha> {
+    return this.http.put<ClienteFicha>(api(`/api/clientes/${id}`), dto);
+  }
+
+  /** Solo si el cliente no tiene reservas ni compras (si no, 409). */
+  eliminar(id: number): Observable<void> {
+    return this.http.delete<void>(api(`/api/clientes/${id}`));
   }
 }
 

@@ -196,8 +196,8 @@ public class VentaService(
     }
 
     public Task<PaginaDto<VentaResumenDto>> ListarAsync(DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto,
-                                                       Paginacion pagina, UsuarioActual usuario) =>
-        ventas.ListarAsync(usuario.Tiene(Permisos.VentasVer) ? null : usuario.Id, desde, hasta, estado, texto, pagina);
+                                                       Paginacion pagina, UsuarioActual usuario, int? idCliente = null) =>
+        ventas.ListarAsync(usuario.Tiene(Permisos.VentasVer) ? null : usuario.Id, desde, hasta, estado, texto, pagina, idCliente);
 
     public Task<PaginaDto<BoletoHistorialDto>> ListarBoletosAsync(EstadoBoleto? estado, bool soloProximos, Paginacion pagina, UsuarioActual usuario) =>
         ventas.ListarBoletosAsync(usuario.Id, estado, soloProximos, DateTime.Now, pagina);

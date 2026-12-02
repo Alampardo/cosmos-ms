@@ -2,10 +2,13 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, debounceTime, distinctUntilChanged, filter, finalize, map, of, switchMap, tap } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { mensajeDeError } from '../../core/http/api';
-import { CrearReserva } from '../../core/models/ventas';
-import { ReservasService } from '../../core/services/ventas.services';
+import { ClienteFicha, CrearReserva } from '../../core/models/ventas';
+import { Permiso } from '../../core/permisos';
+import { ClientesService, ReservasService } from '../../core/services/ventas.services';
 import { ErrorCampoComponent } from '../../shared/error-campo.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { vacioANull } from '../../shared/pagina-formulario';
@@ -57,6 +60,10 @@ function documentosDistintos(arr: AbstractControl): ValidationErrors | null {
               <label class="campo"><span>Teléfono <span class="opcional">(opcional)</span></span><input type="tel" formControlName="telefono" maxlength="20" autocomplete="tel" /><app-error-campo [control]="cliente.controls['telefono']" /></label>
               <label class="campo"><span>Correo <span class="opcional">(opcional)</span></span><input type="email" formControlName="email" maxlength="150" autocomplete="email" /><app-error-campo [control]="cliente.controls['email']" /></label>
             </div>
+            @if (clienteRegistrado(); as r) {
+              <p class="registrado" role="status"><app-icono nombre="check" [tamano]="16" />
+                Cliente registrado: {{ r.nombres }} {{ r.apellidos }} · {{ r.compras }} {{ r.compras === 1 ? 'compra' : 'compras' }}. Se completaron los datos que faltaban.</p>
+            }
           </section>
 
           <label class="casilla copiar"><input type="checkbox" [checked]="compradorViaja()" (change)="alternarCompradorViaja()" />
@@ -106,6 +113,7 @@ function documentosDistintos(arr: AbstractControl): ValidationErrors | null {
       strong { display: block; font-size: 1.5rem; color: var(--c-primario); } }
     .reservar { min-height: 46px; padding: 0 1.6rem; }
     .nota { margin: 0; text-align: right; }
+    .registrado { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .88rem; color: var(--c-ok); }
     @media (max-width: 600px) { .reservar { width: 100%; } .nota { text-align: left; } }`,
   changeDetection: ChangeDetectionStrategy.Default
 })
@@ -143,9 +151,42 @@ export class PasajerosComponent {
   protected get pasajeros() { return this.form.controls.pasajeros as FormArray; }
   protected grupo(i: number) { return this.pasajeros.at(i) as FormGroup; }
 
+  /** Cliente ya registrado con el documento escrito (solo con CLIENTES_GESTIONAR, p. ej. en ventanilla). */
+  protected readonly clienteRegistrado = signal<ClienteFicha | null>(null);
+
   constructor() {
     // Mientras "el comprador también viaja" esté marcado, el primer pasajero copia sus datos.
     this.form.controls.cliente.valueChanges.subscribe(() => { if (this.compradorViaja()) this.copiarComprador(); });
+
+    // Con CLIENTES_GESTIONAR, al escribir el CI o NIT de un cliente ya registrado se completan sus datos vacíos.
+    // Un pasajero no tiene el permiso: no puede consultar los datos de otros compradores.
+    if (inject(AuthService).tiene(Permiso.ClientesGestionar)) {
+      const clientes = inject(ClientesService);
+      const documento = this.form.controls.cliente.controls.documento;
+      documento.valueChanges.pipe(
+        debounceTime(400),
+        map(d => d.trim().toUpperCase()),
+        distinctUntilChanged(),
+        tap(() => this.clienteRegistrado.set(null)),
+        filter(() => documento.valid),
+        switchMap(d => clientes.porDocumento(d).pipe(catchError(() => of(null)))),
+        takeUntilDestroyed()
+      ).subscribe(c => {
+        this.clienteRegistrado.set(c);
+        if (c) this.completarCliente(c);
+      });
+    }
+  }
+
+  /** Completa solo los campos vacíos: no pisa lo que el vendedor ya escribió. */
+  private completarCliente(c: ClienteFicha): void {
+    const actual = this.form.controls.cliente.getRawValue();
+    this.form.controls.cliente.patchValue({
+      nombres: actual.nombres.trim() || c.nombres,
+      apellidos: actual.apellidos.trim() || c.apellidos,
+      telefono: actual.telefono.trim() || (c.telefono ?? ''),
+      email: actual.email.trim() || (c.email ?? '')
+    });
   }
 
   protected alternarCompradorViaja(): void {
