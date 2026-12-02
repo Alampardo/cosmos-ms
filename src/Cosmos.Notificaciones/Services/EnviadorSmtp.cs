@@ -27,8 +27,17 @@ public class EnviadorSmtp(IOptions<CorreoOptions> opciones) : IEnviadorCorreo
         using var tiempo = CancellationTokenSource.CreateLinkedTokenSource(ct);
         tiempo.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, o.TimeoutSegundos)));
         using var smtp = new SmtpClient { Timeout = Math.Max(1, o.TimeoutSegundos) * 1000 };
-        await smtp.ConnectAsync(o.Servidor, o.Puerto, SecureSocketOptions.None, tiempo.Token);
-        await smtp.SendAsync(mensaje, tiempo.Token);
-        await smtp.DisconnectAsync(true, tiempo.Token);
+        try
+        {
+            await smtp.ConnectAsync(o.Servidor, o.Puerto, SecureSocketOptions.None, tiempo.Token);
+            await smtp.SendAsync(mensaje, tiempo.Token);
+            await smtp.DisconnectAsync(true, tiempo.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Venció nuestro plazo, no se está apagando el servicio: que el historial lo diga claro.
+            throw new TimeoutException(
+                $"El servidor de correo {o.Servidor}:{o.Puerto} no respondió en {Math.Max(1, o.TimeoutSegundos)} s.");
+        }
     }
 }

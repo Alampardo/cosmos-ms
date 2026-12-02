@@ -30,6 +30,15 @@ public class ViajeRepository(VentasDbContext db) : IViajeRepository
     public Task<ViajeConConteo?> ObtenerConConteoAsync(int id, DateTime ahora) =>
         ConConteo(db.Viajes.AsNoTracking().Where(v => v.IdViaje == id), ahora).FirstOrDefaultAsync();
 
+    public async Task<List<(int IdOrigen, string Origen, int IdDestino, string Destino)>> TramosConSalidasAsync(DateTime ahora) =>
+        (await db.Viajes.AsNoTracking()
+            .Where(v => v.Estado == EstadoViaje.PROGRAMADO && v.FechaHoraSalida > ahora)
+            .Select(v => new { v.IdCiudadOrigen, v.Origen, v.IdCiudadDestino, v.Destino })
+            .Distinct()
+            .ToListAsync())
+        .Select(t => (t.IdCiudadOrigen, t.Origen, t.IdCiudadDestino, t.Destino))
+        .ToList();
+
     public async Task<(List<ViajeConConteo> Items, int Total)> BuscarAsync(
         int? idOrigen, int? idDestino, DateOnly? fecha, DateTime ahora, Paginacion p)
     {

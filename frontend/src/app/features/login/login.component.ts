@@ -1,18 +1,16 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { api, mensajeDeError } from '../../core/http/api';
-import { Viaje } from '../../core/models/ventas';
+import { mensajeDeError } from '../../core/http/api';
 import { ErrorCampoComponent } from '../../shared/error-campo.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { AlertaComponent } from '../../shared/ui.components';
+import { SalidasPublicasComponent } from './salidas-publicas.component';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, ErrorCampoComponent, AlertaComponent, IconoComponent, DatePipe, DecimalPipe],
+  imports: [ReactiveFormsModule, ErrorCampoComponent, AlertaComponent, IconoComponent, SalidasPublicasComponent],
   template: `
     <div class="login">
       <section class="login__panel">
@@ -52,46 +50,7 @@ import { AlertaComponent } from '../../shared/ui.components';
         </form>
       </section>
       <section class="login__arte" aria-labelledby="titulo-salidas">
-        <div class="salidas">
-          <h2 id="titulo-salidas">Próximas salidas</h2>
-          <p class="salidas__ayuda">Elija una salida y compre su pasaje sin crear cuenta: asiento, datos del pasajero y pago con QR.</p>
-          @if (motivo === 'invitado-expirada') {
-            <p class="salidas__aviso" role="status">El tiempo para completar la compra terminó. Elija la salida otra vez.</p>
-          }
-          @if (errorSalidas()) {
-            <p class="salidas__aviso" role="alert">{{ errorSalidas() }}</p>
-          }
-          @if (salidas(); as lista) {
-            @if (lista.length) {
-              <ul class="salidas__lista">
-                @for (v of lista; track v.idViaje) {
-                  <li>
-                    <button type="button" class="salida" (click)="comprar(v)" [disabled]="!v.asientosLibres || entrandoA() !== null"
-                            [attr.aria-label]="'Comprar pasaje de ' + v.origen + ' a ' + v.destino + ', ' + (v.fechaHoraSalida | date: 'EEEE d MMMM, HH:mm')">
-                      <span class="salida__hora">
-                        <strong>{{ v.fechaHoraSalida | date: 'HH:mm' }}</strong>
-                        <small>{{ v.fechaHoraSalida | date: 'EEE d MMM' }}</small>
-                      </span>
-                      <span class="salida__ruta">
-                        <strong>{{ v.origen }} <span aria-hidden="true">→</span> {{ v.destino }}</strong>
-                        <small>{{ v.tipoServicio }} · {{ v.asientosLibres ? v.asientosLibres + (v.asientosLibres === 1 ? ' asiento libre' : ' asientos libres') : 'Agotado' }}</small>
-                      </span>
-                      <span class="salida__precio">
-                        @if (entrandoA() === v.idViaje) { <small>Abriendo…</small> }
-                        @else if (v.precio !== null) { <strong>Bs {{ v.precio | number: '1.2-2' }}</strong> }
-                        <app-icono nombre="derecha" />
-                      </span>
-                    </button>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p class="salidas__vacio">No hay salidas programadas por ahora.</p>
-            }
-          } @else if (!errorSalidas()) {
-            <p class="salidas__vacio">Cargando salidas…</p>
-          }
-        </div>
+        <app-salidas-publicas [vencida]="motivo === 'invitado-expirada'" />
       </section>
     </div>`,
   styles: `
@@ -114,33 +73,9 @@ import { AlertaComponent } from '../../shared/ui.components';
         radial-gradient(ellipse at 94% 7%, transparent 0 32%, rgba(255, 255, 255, .07) 32.2% 32.6%, transparent 33%),
         linear-gradient(150deg, #23266b 0%, #171a35 70%);
       display: flex; align-items: center; justify-content: center; padding: clamp(1.5rem, 5vw, 3rem); color: #d9dbf0; }
-    .salidas { width: 100%; max-width: 560px; display: grid; gap: .75rem;
-      h2 { color: #fff; font-size: 1.4rem; margin: 0; }
-      p { margin: 0; } }
-    .salidas__ayuda { color: #c3c6e6; line-height: 1.5; }
-    .salidas__aviso { background: rgba(242, 165, 65, .15); border: 1px solid rgba(242, 165, 65, .5); color: #ffe2b8; padding: .6rem .8rem; border-radius: 10px; }
-    .salidas__vacio { color: #c3c6e6; padding: 1rem 0; }
-    .salidas__lista { list-style: none; margin: .25rem 0 0; padding: 0; display: grid; gap: .5rem; max-height: min(62vh, 560px); overflow-y: auto; }
-    .salida { width: 100%; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: .9rem; align-items: center; text-align: left;
-      padding: .75rem .9rem; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .06);
-      color: inherit; font: inherit; cursor: pointer; transition: background .15s, border-color .15s;
-      strong { color: #fff; display: block; } small { color: #b7bade; display: block; font-size: .8rem; }
-      &:hover:not(:disabled), &:focus-visible { background: rgba(255, 255, 255, .12); border-color: rgba(242, 165, 65, .7); }
-      &:focus-visible { outline: 2px solid var(--c-acento); outline-offset: 2px; }
-      &:disabled { cursor: default; opacity: .55; } }
-    .salida__hora strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
-    .salida__hora small { text-transform: capitalize; }
-    .salida__ruta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .salida__precio { display: flex; align-items: center; gap: .4rem; white-space: nowrap; strong { color: var(--c-acento); } }
     @media (max-width: 820px) {
       .login { grid-template-columns: 1fr; }
       .login__arte { background: linear-gradient(150deg, #23266b 0%, #171a35 70%); }
-      .salidas__lista { max-height: none; }
-    }
-    @media (max-width: 420px) {
-      .salida { grid-template-columns: 3.6rem minmax(0, 1fr); }
-      .salida__precio { grid-column: 2; }
-      .salida__ruta strong { white-space: normal; }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -154,37 +89,6 @@ export class LoginComponent {
   protected readonly enviando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly ver = signal(false);
-
-  /** Próximas salidas (público, GET /api/salidas). null mientras carga. */
-  protected readonly salidas = signal<Viaje[] | null>(null);
-  protected readonly errorSalidas = signal<string | null>(null);
-  /** Viaje que se está abriendo como invitado (deshabilita la lista mientras tanto). */
-  protected readonly entrandoA = signal<number | null>(null);
-
-  constructor() {
-    inject(HttpClient).get<Viaje[]>(api('/api/salidas'), { params: { cantidad: 12 } }).subscribe({
-      next: l => this.salidas.set(l),
-      error: () => this.errorSalidas.set('No se pudieron cargar las salidas. Intente de nuevo en un momento.')
-    });
-  }
-
-  /**
-   * Compra sin cuenta: pide un token de invitado y va directo al plano de asientos de la salida.
-   * Si ya hay una sesión de invitado vigente, la reutiliza (su reserva pendiente sigue siendo suya).
-   */
-  protected comprar(v: Viaje): void {
-    const ir = () => void this.router.navigate(['/comprar/viajes', v.idViaje, 'asientos']);
-    if (this.auth.esInvitado() && this.auth.token()) { ir(); return; }
-    this.errorSalidas.set(null);
-    this.entrandoA.set(v.idViaje);
-    this.auth.entrarComoInvitado().subscribe({
-      next: ir,
-      error: e => {
-        this.entrandoA.set(null);
-        this.errorSalidas.set(mensajeDeError(e));
-      }
-    });
-  }
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     usuario: ['', [Validators.required, Validators.maxLength(150)]],

@@ -184,6 +184,11 @@
       "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ]
     },
     {
+      "UpstreamPathTemplate": "/api/salidas/tramos", "UpstreamHttpMethod": [ "Get" ],
+      "DownstreamPathTemplate": "/api/salidas/tramos", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ]
+    },
+    {
       "UpstreamPathTemplate": "/api/viajes",
       "DownstreamPathTemplate": "/api/viajes", "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "ventas", "Port": 0 } ],

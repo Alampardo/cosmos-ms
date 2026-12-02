@@ -16,6 +16,8 @@ public record ViajeConConteo(Viaje Viaje, int TotalAsientos, int AsientosLibres)
 public interface IViajeRepository
 {
     Task AgregarAsync(Viaje viaje);
+    /// <summary>Tramos (origen, destino) distintos de los viajes programados con salida futura.</summary>
+    Task<List<(int IdOrigen, string Origen, int IdDestino, string Destino)>> TramosConSalidasAsync(DateTime ahora);
     Task<Viaje?> ObtenerPorIdAsync(int id);
     Task<ViajeConConteo?> ObtenerConConteoAsync(int id, DateTime ahora);
     /// <summary>Viajes PROGRAMADOS con salida futura, paginados en la base.</summary>
