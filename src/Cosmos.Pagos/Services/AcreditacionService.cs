@@ -100,7 +100,7 @@ public class AcreditacionService(
                         // Si ya no puede, responderá venta.fallida y aquí se registrará la devolución.
                         outbox.Agregar(Eventos.PagoConfirmado, new PagoConfirmadoEvento(
                             pago.IdReserva, pago.IdPago, acreditado, pago.Moneda, pago.FechaAcreditacion.Value,
-                            pago.Pasarela, pago.IdTransaccion));
+                            pago.Pasarela, pago.IdTransaccion, pago.EmailCliente, pago.NombreCliente));
                     }
                     else
                     {

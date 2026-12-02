@@ -12,6 +12,9 @@ public class LoginRequestDto
     public string Password { get; set; } = null!;
 }
 
+/// <summary>Token de invitado (compra sin cuenta).</summary>
+public record InvitadoResponseDto(string Token, DateTime Expira);
+
 public record LoginResponseDto(
     string Token,
     DateTime Expira,

@@ -145,6 +145,51 @@ public class ClientesTests(VentasFactory app)
     }
 
     [Fact]
+    public async Task Un_invitado_que_reserva_con_un_CI_ajeno_no_cambia_los_datos_del_cliente()
+    {
+        var admin = app.Admin();
+        var doc = Doc("GI");
+        var alta = await (await admin.PostAsJsonAsync("/api/clientes",
+            new { documento = doc, nombres = "Carmen", apellidos = "Rojas", email = "carmen@correo.bo" })).Content.ReadFromJsonAsync<JsonElement>(Json);
+        var id = alta.GetProperty("idCliente").GetInt32();
+        var sinCorreo = await (await admin.PostAsJsonAsync("/api/clientes",
+            new { documento = Doc("GI"), nombres = "Pedro", apellidos = "Choque" })).Content.ReadFromJsonAsync<JsonElement>(Json);
+
+        // Un invitado reserva con el CI de Carmen, otro nombre y su propio correo.
+        var invitado = app.Invitado(-4700);
+        object Reserva(int idViaje, string documento) => new
+        {
+            idViaje,
+            cliente = new { documento, nombres = "Otra", apellidos = "Persona", email = "intruso@correo.bo" },
+            asientos = new[] { new { numero = 1, pasajero = new { documento = $"P-{documento}", nombres = "P", apellidos = "Q" } } }
+        };
+        var r = await invitado.PostAsJsonAsync("/api/reservas", Reserva(await ProgramarViaje(), doc));
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        var carmen = await admin.GetFromJsonAsync<JsonElement>($"/api/clientes/{id}", Json);
+        Assert.Equal("Carmen", carmen.GetProperty("nombres").GetString());
+        Assert.Equal("carmen@correo.bo", carmen.GetProperty("email").GetString());
+
+        // A un cliente sin correo, el invitado solo le completa el correo; el nombre no cambia.
+        Assert.Equal(HttpStatusCode.NoContent, (await invitado.DeleteAsync($"/api/reservas/{(await r.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("idReserva").GetInt32()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await invitado.PostAsJsonAsync("/api/reservas", Reserva(await ProgramarViaje(), sinCorreo.GetProperty("documento").GetString()!))).StatusCode);
+        var pedro = await admin.GetFromJsonAsync<JsonElement>($"/api/clientes/{sinCorreo.GetProperty("idCliente").GetInt32()}", Json);
+        Assert.Equal("Pedro", pedro.GetProperty("nombres").GetString());
+        Assert.Equal("intruso@correo.bo", pedro.GetProperty("email").GetString());
+
+        // El vendedor (CLIENTES_GESTIONAR) sí actualiza los datos al reservar en ventanilla.
+        var v = await app.Vendedor(4701).PostAsJsonAsync("/api/reservas", new
+        {
+            idViaje = await ProgramarViaje(),
+            cliente = new { documento = doc, nombres = "Carmen Rosa", apellidos = "Rojas", email = "carmen.rosa@correo.bo" },
+            asientos = new[] { new { numero = 1, pasajero = new { documento = $"V-{doc}", nombres = "P", apellidos = "Q" } } }
+        });
+        Assert.Equal(HttpStatusCode.Created, v.StatusCode);
+        carmen = await admin.GetFromJsonAsync<JsonElement>($"/api/clientes/{id}", Json);
+        Assert.Equal("Carmen Rosa", carmen.GetProperty("nombres").GetString());
+        Assert.Equal("carmen.rosa@correo.bo", carmen.GetProperty("email").GetString());
+    }
+
+    [Fact]
     public async Task Solo_con_CLIENTES_GESTIONAR_se_ven_y_se_editan_los_clientes()
     {
         Assert.Equal(HttpStatusCode.OK, (await app.Vendedor(4501).GetAsync("/api/clientes")).StatusCode);

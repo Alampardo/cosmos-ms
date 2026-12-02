@@ -9,6 +9,11 @@
 # RabbitMQ se publican únicamente en 127.0.0.1 (para pruebas e inspección desde esta máquina).
 #
 # Zona horaria: TZ en TODOS los contenedores (ver README, "Por qué la zona horaria").
+#
+# Perfiles opcionales (la pila normal levanta igual sin ellos):
+#   reportes  Cosmos.Reportes + MongoDB              docker compose --profile reportes up -d
+#   correo    DNS (Bind9), correo, webmail y         docker compose --profile correo up -d --build
+#             Cosmos.Notificaciones (correotecnoweb.com, red "correo" 172.31.53.0/24)
 
 name: cosmos
 
@@ -192,10 +197,16 @@ services:
       Servicios__pagos: pagos:8080
       # Reportes es opcional (perfil "reportes"): sin él, /api/reportes responde 502.
       Servicios__reportes: reportes:8080
+      # Notificaciones es opcional (perfil "correo"): sin él, /api/notificaciones responde 502.
+      Servicios__notificaciones: notificaciones:8080
       Gateway__UrlPublica: ${COSMOS_URL_PUBLICA_GATEWAY:-http://localhost:5000}
       # CORS: el origen del frontend en Docker y el de `ng serve` (desarrollo contra este mismo gateway).
       Cors__Origenes__0: ${COSMOS_URL_PUBLICA_FRONTEND:-http://localhost:8080}
       Cors__Origenes__1: http://localhost:4200
+    networks:
+      cosmos:
+      # Dirección fija del registro A gateway.correotecnoweb.com (DNS del perfil "correo").
+      correo: { ipv4_address: 172.31.53.50 }
     ports:
       - "${COSMOS_PUERTO_GATEWAY:-5000}:8080"
     depends_on:
@@ -208,7 +219,10 @@ services:
     build: { context: ./frontend }
     image: cosmos/frontend
     restart: unless-stopped
-    networks: [cosmos]
+    networks:
+      cosmos:
+      # Dirección fija del registro A frontend.correotecnoweb.com (DNS del perfil "correo").
+      correo: { ipv4_address: 172.31.53.60 }
     environment:
       TZ: ${TZ:-America/La_Paz}
       # Dirección del gateway que usará el NAVEGADOR (se escribe en config.json al arrancar).
@@ -223,11 +237,160 @@ services:
     depends_on:
       gateway: { condition: service_healthy }
 
+  # ================================================================== perfil "correo"
+  # DNS, correo y webmail del dominio correotecnoweb.com, y Cosmos.Notificaciones. Uso:
+  #   docker compose --profile correo up -d --build
+  # Webmail: http://localhost:8025 · DNS: nslookup mail.correotecnoweb.com 127.0.0.1 (ver README).
+
+  # DNS autoritativo de correotecnoweb.com: zona directa (A, MX, CNAME, TXT) e inversa (PTR).
+  dns:
+    image: internetsystemsconsortium/bind9:9.20
+    profiles: [correo]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/La_Paz}
+    volumes:
+      - ./docker/correo/bind9/named.conf:/etc/bind/named.conf:ro
+      - ./docker/correo/bind9/zonas:/etc/bind/zonas:ro
+    networks:
+      correo: { ipv4_address: 172.31.53.10 }
+    ports:
+      # Para consultarlo desde Windows con nslookup. Solo en 127.0.0.1: en Windows, el servicio
+      # "Conexión compartida a Internet" suele ocupar 0.0.0.0:53 (UDP).
+      - "${COSMOS_DNS_IP:-127.0.0.1}:${COSMOS_PUERTO_DNS:-53}:53/udp"
+      - "${COSMOS_DNS_IP:-127.0.0.1}:${COSMOS_PUERTO_DNS:-53}:53/tcp"
+    healthcheck:
+      test: ["CMD", "dig", "+short", "@127.0.0.1", "correotecnoweb.com", "SOA"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Servidor de correo (Postfix + Dovecot) del dominio. Solo entrega dentro de correotecnoweb.com:
+  # no publica puertos ni sale a internet. Cuentas en docker/correo/mailserver/postfix-accounts.cf.
+  mailserver:
+    image: ghcr.io/docker-mailserver/docker-mailserver:15
+    profiles: [correo]
+    restart: unless-stopped
+    hostname: mail.correotecnoweb.com
+    environment:
+      TZ: ${TZ:-America/La_Paz}
+      # Las redes de Docker conectadas pueden enviar sin autenticarse (Notificaciones y el webmail).
+      PERMIT_DOCKER: connected-networks
+      # Entorno de prueba: sin certificados ni filtros (antispam, antivirus, DKIM...).
+      SSL_TYPE: ""
+      ENABLE_RSPAMD: 0
+      ENABLE_OPENDKIM: 0
+      ENABLE_OPENDMARC: 0
+      ENABLE_POLICYD_SPF: 0
+      ENABLE_AMAVIS: 0
+      ENABLE_SPAMASSASSIN: 0
+      ENABLE_CLAMAV: 0
+      ENABLE_FAIL2BAN: 0
+      ENABLE_POSTGREY: 0
+      ENABLE_POP3: 0
+      SPOOF_PROTECTION: 0
+      POSTMASTER_ADDRESS: notificaciones@correotecnoweb.com
+      LOG_LEVEL: warn
+    volumes:
+      - ./docker/correo/mailserver:/tmp/docker-mailserver
+      - correo-datos:/var/mail
+      - correo-estado:/var/mail-state
+    networks:
+      correo: { ipv4_address: 172.31.53.20 }
+    healthcheck:
+      test: ["CMD-SHELL", "ss --listening --tcp | grep -q ':smtp' && ss --listening --tcp | grep -q ':imap2'"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+
+  # Webmail (Roundcube) para ver los correos desde el navegador: http://localhost:8025
+  webmail:
+    image: roundcube/roundcubemail:1.7.7-apache
+    profiles: [correo]
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/La_Paz}
+      ROUNDCUBEMAIL_DEFAULT_HOST: mail.correotecnoweb.com
+      ROUNDCUBEMAIL_DEFAULT_PORT: 143
+      ROUNDCUBEMAIL_SMTP_SERVER: mail.correotecnoweb.com
+      ROUNDCUBEMAIL_SMTP_PORT: 25
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      ROUNDCUBEMAIL_SKIN: elastic
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,markasjunk
+      ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 5M
+    volumes:
+      - ./docker/correo/roundcube/cosmos.config.inc.php:/var/roundcube/config/cosmos.config.inc.php:ro
+      - webmail-datos:/var/roundcube/db
+    # mail.correotecnoweb.com lo resuelve el DNS del perfil (Docker le reenvía lo que no es un contenedor).
+    dns: [172.31.53.10]
+    networks:
+      correo: { ipv4_address: 172.31.53.30 }
+    ports:
+      - "${COSMOS_PUERTO_WEBMAIL:-8025}:80"
+    depends_on:
+      dns: { condition: service_healthy }
+      mailserver: { condition: service_healthy }
+
+  # Prepara la base y el usuario de Notificaciones en cada arranque (idempotente; también sobre un
+  # volumen de MariaDB que ya existía) y termina.
+  notificaciones-bd:
+    image: mariadb:10.11
+    profiles: [correo]
+    restart: "no"
+    networks: [cosmos]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      DB_CLAVE_NOTIFICACIONES: ${DB_CLAVE_NOTIFICACIONES:-}
+    volumes:
+      - ./db:/cosmos/db:ro
+      - ./docker/correo/crear-bd-notificaciones.sh:/cosmos/crear-bd-notificaciones.sh:ro
+    entrypoint: ["bash", "/cosmos/crear-bd-notificaciones.sh"]
+    depends_on:
+      mariadb: { condition: service_healthy }
+
+  # Correos al comprador por eventos de RabbitMQ (cola notificaciones.eventos). Sin puertos publicados:
+  # su API (/api/notificaciones) se usa por el gateway. :5006 es el puerto en desarrollo.
+  notificaciones:
+    <<: *dotnet
+    profiles: [correo]
+    build: { context: ., dockerfile: src/Cosmos.Notificaciones/Dockerfile }
+    image: cosmos/notificaciones
+    environment:
+      <<: *dotnet-env
+      ConnectionStrings__Notificaciones: Server=mariadb;Port=3306;Database=db_cosmos_notificaciones;User=cosmos_notificaciones;Password=${DB_CLAVE_NOTIFICACIONES:-}
+      RabbitMq__Uri: amqp://${RABBITMQ_USUARIO}:${RABBITMQ_CLAVE}@rabbitmq:5672/
+      # Nombre del registro A del DNS del perfil (no el nombre del contenedor).
+      Correo__Servidor: mail.correotecnoweb.com
+      Correo__Puerto: 25
+      Correo__Remitente: notificaciones@correotecnoweb.com
+      Correo__UrlFrontend: ${COSMOS_URL_PUBLICA_FRONTEND:-http://localhost:8080}
+      Correo__ReintentoBaseSegundos: ${CORREO_REINTENTO_BASE_SEGUNDOS:-5}
+      Correo__ReintentoMaxSegundos: ${CORREO_REINTENTO_MAX_SEGUNDOS:-300}
+    dns: [172.31.53.10]
+    networks:
+      cosmos:
+      correo: { ipv4_address: 172.31.53.40 }
+    depends_on:
+      notificaciones-bd: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      dns: { condition: service_healthy }
+
 networks:
   cosmos:
     name: cosmos
+  # Red del perfil "correo", con direcciones fijas: son las de los registros A y PTR del DNS.
+  # El gateway y el frontend también están en ella (gateway.correotecnoweb.com, frontend.correotecnoweb.com).
+  correo:
+    name: cosmos-correo
+    ipam:
+      config:
+        - subnet: 172.31.53.0/24
 
 volumes:
   mariadb-datos:
   rabbitmq-datos:
   mongodb-datos:
+  correo-datos:
+  correo-estado:
+  webmail-datos:

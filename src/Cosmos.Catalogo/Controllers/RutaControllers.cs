@@ -110,9 +110,10 @@ public class TarifasController(ITarifaService service) : ControllerBase
 
     /// <summary>
     /// [Para Ventas] Tarifa vigente de una ruta y tipo de servicio.
-    /// fecha (yyyy-MM-dd) es opcional; por defecto, hoy.
+    /// fecha (yyyy-MM-dd) es opcional; por defecto, hoy. Sin JWT: Ventas la consulta también para las
+    /// próximas salidas públicas (/api/salidas). El gateway no la publica sin token.
     /// </summary>
-    [HttpGet("vigente")]
+    [HttpGet("vigente"), AllowAnonymous]
     public async Task<ActionResult<TarifaDto>> Vigente(
         [FromQuery] int idRuta, [FromQuery] int idTipoServicio, [FromQuery] DateOnly? fecha) =>
         Ok(await service.ObtenerVigenteAsync(idRuta, idTipoServicio, fecha));

@@ -123,7 +123,8 @@ INSERT INTO permiso (codigo, nombre, descripcion) VALUES
   ('PAGOS_GESTIONAR',     'Gestionar pagos',      'Ver los pagos de cualquier usuario y procesar devoluciones'),
   ('MANIFIESTO_VER',      'Ver manifiesto',       'Consultar e imprimir el manifiesto de pasajeros de una salida'),
   ('ABORDAJE_VERIFICAR',  'Verificar abordaje',   'Validar boletos y marcar a los pasajeros como abordados'),
-  ('REPORTES_VER',        'Ver reportes',         'Consultar reportes y estadísticas');
+  ('REPORTES_VER',        'Ver reportes',         'Consultar reportes y estadísticas'),
+  ('NOTIFICACIONES_VER',  'Ver notificaciones',   'Historial de correos enviados a los compradores');
 
 -- ADMIN: todos los permisos
 INSERT INTO rol_permiso (id_rol, id_permiso)

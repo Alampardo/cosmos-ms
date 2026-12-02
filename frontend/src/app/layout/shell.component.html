@@ -27,7 +27,7 @@
       <span class="avatar" aria-hidden="true">{{ iniciales() }}</span>
       <span class="lateral__usuario">
         <strong>{{ auth.usuario()?.nombre }}</strong>
-        <small>{{ auth.usuario()?.roles?.join(' · ') }}</small>
+        <small>{{ auth.esInvitado() ? 'Sin cuenta' : auth.usuario()?.roles?.join(' · ') }}</small>
       </span>
     </div>
   </aside>
@@ -42,10 +42,17 @@
       </button>
       <span class="superior__titulo">Flota Cosmos</span>
       <span class="superior__espacio"></span>
-      <span class="superior__usuario">{{ auth.usuario()?.username }}</span>
-      <button type="button" class="btn btn--fantasma btn--sm" (click)="auth.cerrarSesion()">
-        <app-icono nombre="salir" /> <span class="superior__salir">Cerrar sesión</span>
-      </button>
+      @if (auth.esInvitado()) {
+        <span class="superior__usuario">Compra sin cuenta</span>
+        <button type="button" class="btn btn--fantasma btn--sm" (click)="auth.cerrarSesion()">
+          <app-icono nombre="salir" /> <span class="superior__salir">Iniciar sesión</span>
+        </button>
+      } @else {
+        <span class="superior__usuario">{{ auth.usuario()?.username }}</span>
+        <button type="button" class="btn btn--fantasma btn--sm" (click)="auth.cerrarSesion()">
+          <app-icono nombre="salir" /> <span class="superior__salir">Cerrar sesión</span>
+        </button>
+      }
     </header>
 
     <main class="contenido">

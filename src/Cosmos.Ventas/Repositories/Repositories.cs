@@ -30,6 +30,15 @@ public class ViajeRepository(VentasDbContext db) : IViajeRepository
     public Task<ViajeConConteo?> ObtenerConConteoAsync(int id, DateTime ahora) =>
         ConConteo(db.Viajes.AsNoTracking().Where(v => v.IdViaje == id), ahora).FirstOrDefaultAsync();
 
+    public async Task<List<(int IdOrigen, string Origen, int IdDestino, string Destino)>> TramosConSalidasAsync(DateTime ahora) =>
+        (await db.Viajes.AsNoTracking()
+            .Where(v => v.Estado == EstadoViaje.PROGRAMADO && v.FechaHoraSalida > ahora)
+            .Select(v => new { v.IdCiudadOrigen, v.Origen, v.IdCiudadDestino, v.Destino })
+            .Distinct()
+            .ToListAsync())
+        .Select(t => (t.IdCiudadOrigen, t.Origen, t.IdCiudadDestino, t.Destino))
+        .ToList();
+
     public async Task<(List<ViajeConConteo> Items, int Total)> BuscarAsync(
         int? idOrigen, int? idDestino, DateOnly? fecha, DateTime ahora, Paginacion p)
     {
@@ -113,6 +122,11 @@ public class ReservaRepository(VentasDbContext db) : IReservaRepository
                                 ORDER BY id_reserva FOR UPDATE")
         .ToListAsync();
 
+    public Task<int?> PendienteDelUsuarioAsync(int idUsuario, DateTime ahora) => db.Reservas
+        .Where(r => r.IdUsuario == idUsuario && r.Estado == EstadoReserva.PENDIENTE && r.ExpiraEn > ahora)
+        .Select(r => (int?)r.IdReserva)
+        .FirstOrDefaultAsync();
+
     public Task<List<ReservaAsiento>> ObtenerDetalleAsync(int idReserva) => db.ReservaAsientos
         .Include(d => d.Pasajero)
         .Where(d => d.IdReserva == idReserva)
@@ -144,13 +158,20 @@ public class ReservaRepository(VentasDbContext db) : IReservaRepository
 /// </summary>
 public class PersonaRepository(VentasDbContext db) : IPersonaRepository
 {
-    public async Task<int> GuardarClienteAsync(Cliente c)
+    public async Task<int> GuardarClienteAsync(Cliente c, bool actualizarExistente)
     {
-        await db.Database.ExecuteSqlInterpolatedAsync($@"
-            INSERT INTO cliente (documento, nombres, apellidos, telefono, email, fecha_registro)
-            VALUES ({c.Documento}, {c.Nombres}, {c.Apellidos}, {c.Telefono}, {c.Email}, {DateTime.Now})
-            ON DUPLICATE KEY UPDATE nombres = VALUES(nombres), apellidos = VALUES(apellidos),
-                telefono = COALESCE(VALUES(telefono), telefono), email = COALESCE(VALUES(email), email)");
+        if (actualizarExistente)
+            await db.Database.ExecuteSqlInterpolatedAsync($@"
+                INSERT INTO cliente (documento, nombres, apellidos, telefono, email, fecha_registro)
+                VALUES ({c.Documento}, {c.Nombres}, {c.Apellidos}, {c.Telefono}, {c.Email}, {DateTime.Now})
+                ON DUPLICATE KEY UPDATE nombres = VALUES(nombres), apellidos = VALUES(apellidos),
+                    telefono = COALESCE(VALUES(telefono), telefono), email = COALESCE(VALUES(email), email)");
+        else
+            // Lo registrado manda: el nombre no cambia y el contacto solo se completa si estaba vacío.
+            await db.Database.ExecuteSqlInterpolatedAsync($@"
+                INSERT INTO cliente (documento, nombres, apellidos, telefono, email, fecha_registro)
+                VALUES ({c.Documento}, {c.Nombres}, {c.Apellidos}, {c.Telefono}, {c.Email}, {DateTime.Now})
+                ON DUPLICATE KEY UPDATE telefono = COALESCE(telefono, VALUES(telefono)), email = COALESCE(email, VALUES(email))");
         return await db.Clientes.Where(x => x.Documento == c.Documento).Select(x => x.IdCliente).SingleAsync();
     }
 
@@ -217,6 +238,9 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
         .Include(v => v.Boletos).ThenInclude(b => b.ViajeAsiento).ThenInclude(a => a.Viaje)
         .AsSplitQuery()
         .FirstOrDefaultAsync(v => v.IdVenta == id);
+
+    public Task<Cliente?> ObtenerClienteAsync(int idCliente) =>
+        db.Clientes.AsNoTracking().FirstOrDefaultAsync(c => c.IdCliente == idCliente);
 
     public Task<Venta?> ObtenerPorReservaAsync(int idReserva) =>
         db.Ventas.AsNoTracking().FirstOrDefaultAsync(v => v.IdReserva == idReserva);

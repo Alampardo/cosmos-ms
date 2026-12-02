@@ -170,7 +170,7 @@ public class ConfirmacionVentaService(
         v.Cliente.Documento, $"{v.Cliente.Nombres} {v.Cliente.Apellidos}",
         v.Viaje.Info(),
         v.Boletos.OrderBy(b => b.NumeroAsiento).Select(b => new BoletoEmitidoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
-        v.Total);
+        v.Total, v.Cliente.Email);
 
     private async Task<VentaDto> Obtener(int idVenta) =>
         (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
@@ -230,11 +230,13 @@ public class VentaService(
                     : $"El boleto {noVigente.Codigo} ya está anulado.");
 
             // Cada boleto se valida contra SU viaje: uno reprogramado está en otro viaje que el de la venta.
+            var viajesAnulados = new List<Viaje>();
             foreach (var idViaje in aAnular.Select(b => b.IdViaje).Distinct())
             {
                 var viaje = await viajes.ObtenerPorIdAsync(idViaje);
                 if (viaje!.FechaHoraSalida <= DateTime.Now || viaje.Estado != EstadoViaje.PROGRAMADO)
                     throw new ConflictException("El viaje ya partió o no está programado: sus boletos no pueden anularse.");
+                viajesAnulados.Add(viaje);
             }
 
             // Bloqueo 2: los asientos (BARRERA 1), siempre después de la venta.
@@ -262,10 +264,15 @@ public class VentaService(
 
             // En la misma transacción que la anulación. Pagos devuelve el importe si la venta se cobró con QR
             // (IdPago); la de ventanilla (efectivo, IdPago null) se devuelve en caja. Reportes la descuenta.
+            // El correo de Notificaciones muestra el viaje solo si todos los boletos anulados son del mismo
+            // (tras una reprogramación, una venta puede tener boletos en dos viajes).
+            var cliente = await ventas.ObtenerClienteAsync(venta.IdCliente);
             outbox.Agregar(Eventos.BoletosAnulados, new BoletosAnuladosEvento(
                 venta.IdVenta, venta.IdReserva, venta.IdPago,
                 aAnular.Select(b => new BoletoAnuladoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
-                aAnular.Sum(b => b.Precio), usuario.Username, dto.Motivo.Trim(), ahora));
+                aAnular.Sum(b => b.Precio), usuario.Username, dto.Motivo.Trim(), ahora,
+                cliente?.Email, cliente is null ? null : $"{cliente.Nombres} {cliente.Apellidos}",
+                viajesAnulados.Count == 1 ? viajesAnulados[0].Info() : null));
             avisar = true;
 
             await uow.GuardarCambiosAsync();

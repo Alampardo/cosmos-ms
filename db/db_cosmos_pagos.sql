@@ -46,6 +46,8 @@ CREATE TABLE pago (
     fecha_creacion      DATETIME       NOT NULL,
     fecha_expiracion    DATETIME       NOT NULL,       -- = expiración de la reserva
     fecha_acreditacion  DATETIME       NULL,
+    email_cliente       VARCHAR(150)   NULL,           -- contacto del comprador (aviso de pago acreditado)
+    nombre_cliente      VARCHAR(201)   NULL,
     -- Una reserva tiene a lo sumo un pago vivo (pendiente o confirmado). Dos pedidos de cobro
     -- simultáneos de la misma reserva chocan aquí. Columna generada: NULL no participa del UNIQUE.
     reserva_activa      INT AS (IF(estado IN ('PENDIENTE', 'CONFIRMADO'), id_reserva, NULL)) STORED,

@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, interval } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { mensajeDeError } from '../../core/http/api';
 import { AsientoViaje, PlanoViaje, Viaje } from '../../core/models/ventas';
 import { ViajesService } from '../../core/services/ventas.services';
@@ -14,6 +15,7 @@ import { AsientoElegido, baseDe, CompraService, modoDe } from './compra.service'
 import { PlanoBusComponent } from './plano-bus.component';
 
 const MAX_ASIENTOS = 10; // límite del backend por reserva
+const MAX_ASIENTOS_INVITADO = 4; // Reservas:MaxAsientosInvitado de Cosmos.Ventas (compra sin cuenta)
 
 /**
  * Pantalla central: el plano del bus con el estado de cada asiento. Se actualiza sola cada 15 s
@@ -128,7 +130,7 @@ export class AsientosComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly base = baseDe(modoDe(this.ruta));
-  protected readonly maximo = MAX_ASIENTOS;
+  protected readonly maximo = inject(AuthService).esInvitado() ? MAX_ASIENTOS_INVITADO : MAX_ASIENTOS;
   private readonly idViaje = Number(this.ruta.snapshot.paramMap.get('idViaje'));
 
   protected readonly viaje = signal<Viaje | null>(null);
@@ -172,7 +174,7 @@ export class AsientosComponent {
   protected alternar(a: AsientoViaje): void {
     if (a.estado !== 'LIBRE') return;
     if (this.numeros().has(a.numero)) { this.quitar(a.numero); return; }
-    if (this.elegidos().length >= MAX_ASIENTOS) { this.notif.info(`Puede reservar hasta ${MAX_ASIENTOS} asientos por compra.`); return; }
+    if (this.elegidos().length >= this.maximo) { this.notif.info(`Puede reservar hasta ${this.maximo} asientos por compra.`); return; }
     const precio = this.viaje()?.precio ?? null;
     this.elegidos.update(l => [...l, { numero: a.numero, piso: a.piso, ubicacion: a.ubicacion, precio }].sort((x, y) => x.numero - y.numero));
   }

@@ -6,10 +6,11 @@ import { mensajeDeError } from '../../core/http/api';
 import { ErrorCampoComponent } from '../../shared/error-campo.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { AlertaComponent } from '../../shared/ui.components';
+import { SalidasPublicasComponent } from './salidas-publicas.component';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, ErrorCampoComponent, AlertaComponent, IconoComponent],
+  imports: [ReactiveFormsModule, ErrorCampoComponent, AlertaComponent, IconoComponent, SalidasPublicasComponent],
   template: `
     <div class="login">
       <section class="login__panel">
@@ -48,11 +49,9 @@ import { AlertaComponent } from '../../shared/ui.components';
           </button>
         </form>
       </section>
-      <aside class="login__arte" aria-hidden="true">
-        <div>
-          <p>Rutas, horarios, buses y seguridad del sistema de venta de pasajes.</p>
-        </div>
-      </aside>
+      <section class="login__arte" aria-labelledby="titulo-salidas">
+        <app-salidas-publicas [vencida]="motivo === 'invitado-expirada'" />
+      </section>
     </div>`,
   styles: `
     .login { min-height: 100vh; display: grid; grid-template-columns: minmax(340px, 480px) 1fr; background: var(--c-superficie); }
@@ -69,13 +68,15 @@ import { AlertaComponent } from '../../shared/ui.components';
     .login__boton { min-height: 44px; margin-top: .25rem; }
     .login__arte {
       background:
-        radial-gradient(circle at 75% 25%, rgba(242, 165, 65, .9) 0 7%, transparent 7.3%),
-        radial-gradient(ellipse at 75% 25%, transparent 0 24%, rgba(255, 255, 255, .14) 24.2% 24.8%, transparent 25%),
-        radial-gradient(ellipse at 75% 25%, transparent 0 38%, rgba(255, 255, 255, .08) 38.2% 38.7%, transparent 39%),
+        radial-gradient(circle at 94% 7%, rgba(242, 165, 65, .9) 0 4%, transparent 4.3%),
+        radial-gradient(ellipse at 94% 7%, transparent 0 18%, rgba(255, 255, 255, .12) 18.2% 18.7%, transparent 19%),
+        radial-gradient(ellipse at 94% 7%, transparent 0 32%, rgba(255, 255, 255, .07) 32.2% 32.6%, transparent 33%),
         linear-gradient(150deg, #23266b 0%, #171a35 70%);
-      display: flex; align-items: flex-end; padding: 3rem; color: #d9dbf0;
-      p { max-width: 380px; font-size: 1.15rem; line-height: 1.5; margin: 0; } }
-    @media (max-width: 820px) { .login { grid-template-columns: 1fr; } .login__arte { display: none; } }
+      display: flex; align-items: center; justify-content: center; padding: clamp(1.5rem, 5vw, 3rem); color: #d9dbf0; }
+    @media (max-width: 820px) {
+      .login { grid-template-columns: 1fr; }
+      .login__arte { background: linear-gradient(150deg, #23266b 0%, #171a35 70%); }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })

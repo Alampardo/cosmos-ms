@@ -16,6 +16,8 @@ public record ViajeConConteo(Viaje Viaje, int TotalAsientos, int AsientosLibres)
 public interface IViajeRepository
 {
     Task AgregarAsync(Viaje viaje);
+    /// <summary>Tramos (origen, destino) distintos de los viajes programados con salida futura.</summary>
+    Task<List<(int IdOrigen, string Origen, int IdDestino, string Destino)>> TramosConSalidasAsync(DateTime ahora);
     Task<Viaje?> ObtenerPorIdAsync(int id);
     Task<ViajeConConteo?> ObtenerConConteoAsync(int id, DateTime ahora);
     /// <summary>Viajes PROGRAMADOS con salida futura, paginados en la base.</summary>
@@ -51,12 +53,17 @@ public interface IReservaRepository
     Task<Dictionary<int, Reserva>> ObtenerPorIdsAsync(IEnumerable<int> ids);
     /// <summary>Documentos de pasajeros que ya tienen boleto vigente o reserva activa en el viaje.</summary>
     Task<List<string>> DocumentosOcupadosAsync(int idViaje, IReadOnlyCollection<string> documentos, DateTime ahora);
+    /// <summary>Id de una reserva PENDIENTE y no vencida del usuario, o null.</summary>
+    Task<int?> PendienteDelUsuarioAsync(int idUsuario, DateTime ahora);
 }
 
 public interface IPersonaRepository
 {
-    /// <summary>INSERT ... ON DUPLICATE KEY UPDATE por documento (seguro ante altas simultáneas).</summary>
-    Task<int> GuardarClienteAsync(Cliente cliente);
+    /// <summary>
+    /// INSERT ... ON DUPLICATE KEY UPDATE por documento (seguro ante altas simultáneas). Si el cliente ya existe:
+    /// con actualizarExistente reemplaza nombre y contacto; sin él, solo completa teléfono y correo vacíos.
+    /// </summary>
+    Task<int> GuardarClienteAsync(Cliente cliente, bool actualizarExistente);
     Task<int> GuardarPasajeroAsync(Pasajero pasajero);
 }
 
@@ -79,6 +86,7 @@ public interface IClienteRepository
 public interface IVentaRepository
 {
     Task AgregarAsync(Venta venta);
+    Task<Cliente?> ObtenerClienteAsync(int idCliente);
     Task<Venta?> ObtenerCompletaAsync(int id);
     Task<int?> ObtenerIdPorReservaAsync(int idReserva);
     /// <summary>Cabecera de la venta de la reserva (sin boletos), o null.</summary>

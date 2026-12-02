@@ -29,6 +29,9 @@ public class Pago
     /// <summary>Expiración de la reserva: después de esta hora Ventas ya no emite boletos.</summary>
     public DateTime FechaExpiracion { get; set; }
     public DateTime? FechaAcreditacion { get; set; }
+    /// <summary>Contacto del comprador (de la reserva, o el correo del usuario), para el aviso de pago acreditado.</summary>
+    public string? EmailCliente { get; set; }
+    public string? NombreCliente { get; set; }
 
     public ICollection<Devolucion> Devoluciones { get; set; } = new List<Devolucion>();
 

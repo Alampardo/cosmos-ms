@@ -42,6 +42,8 @@ public class PagosDbContext(DbContextOptions<PagosDbContext> options) : DbContex
             e.Property(x => x.FechaCreacion).HasColumnName("fecha_creacion");
             e.Property(x => x.FechaExpiracion).HasColumnName("fecha_expiracion");
             e.Property(x => x.FechaAcreditacion).HasColumnName("fecha_acreditacion");
+            e.Property(x => x.EmailCliente).HasColumnName("email_cliente");
+            e.Property(x => x.NombreCliente).HasColumnName("nombre_cliente");
             // reserva_activa es una columna generada por el motor: EF no la escribe.
             e.HasIndex(x => x.Identificador).IsUnique();
             e.Ignore(x => x.EsperaPasarela);

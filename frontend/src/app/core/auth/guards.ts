@@ -21,8 +21,8 @@ export const permisoGuard: CanActivateFn = (route, state) => {
   return auth.tiene(permiso) || router.createUrlTree(['/sin-acceso'], { queryParams: { permiso } });
 };
 
-/** El login solo tiene sentido sin sesión. */
+/** El login solo tiene sentido sin sesión (o con la de invitado, que se reemplaza al ingresar). */
 export const invitadoGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
-  return !auth.autenticado() || inject(Router).createUrlTree(['/']);
+  return !auth.autenticado() || auth.esInvitado() || inject(Router).createUrlTree(['/']);
 };

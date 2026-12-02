@@ -23,9 +23,26 @@ public class ReservaService(
     IOptions<ReservasOptions> opciones,
     ILogger<ReservaService> logger) : IReservaService
 {
+    /// <summary>
+    /// Límites de la compra sin cuenta, para que nadie bloquee un bus entero con tokens de invitado:
+    /// pocos asientos por reserva, una reserva pendiente a la vez y correo obligatorio (es la única
+    /// forma de contactar al comprador; Libélula también lo usa).
+    /// </summary>
+    private async Task ValidarInvitadoAsync(CrearReservaDto dto, UsuarioActual usuario)
+    {
+        var max = opciones.Value.MaxAsientosInvitado;
+        if (dto.Asientos.Count > max)
+            throw new BadRequestException($"Sin cuenta se compran hasta {max} asientos por vez. Inicie sesión para comprar más.");
+        if (string.IsNullOrWhiteSpace(dto.Cliente.Email))
+            throw new BadRequestException("Sin cuenta, el correo del comprador es obligatorio.");
+        if (await reservas.PendienteDelUsuarioAsync(usuario.Id, DateTime.Now) is { } pendiente)
+            throw new ConflictException($"Ya tiene la reserva {pendiente} pendiente de pago: páguela o cancélela antes de reservar otra.");
+    }
+
     public async Task<ReservaDto> CrearAsync(CrearReservaDto dto, UsuarioActual usuario)
     {
         var numeros = dto.Asientos.Select(a => a.Numero).ToList();
+        if (usuario.EsInvitado) await ValidarInvitadoAsync(dto, usuario);
         if (numeros.Distinct().Count() != numeros.Count)
             throw new BadRequestException("Hay números de asiento repetidos en la solicitud.");
         var documentos = dto.Asientos.Select(a => a.Pasajero.Documento.Trim()).ToList();
@@ -46,12 +63,16 @@ public class ReservaService(
         // del pago, y se copia a la reserva; la confirmación lo pasa intacto al boleto.
         var tarifa = await catalogo.ObtenerTarifaVigenteAsync(viaje.IdRuta, viaje.IdTipoServicio, DateOnly.FromDateTime(ahora));
 
+        // Solo el personal que gestiona clientes (vendedor o admin, que ve el documento en ventanilla) puede
+        // corregir los datos de un cliente ya registrado. Un invitado o un pasajero que reserva con un CI
+        // existente solo completa lo que falte: así nadie cambia el nombre o el correo de otra persona, adonde
+        // Notificaciones envía sus boletos y anulaciones.
         var idCliente = await personas.GuardarClienteAsync(new Cliente
         {
             Documento = dto.Cliente.Documento.Trim(), Nombres = dto.Cliente.Nombres.Trim(),
             Apellidos = dto.Cliente.Apellidos.Trim(), Telefono = dto.Cliente.Telefono?.Trim(),
             Email = dto.Cliente.Email?.Trim().ToLowerInvariant()
-        });
+        }, actualizarExistente: usuario.Tiene(Permisos.ClientesGestionar));
         var idPasajeros = new Dictionary<short, int>();
         foreach (var a in dto.Asientos)
             idPasajeros[a.Numero] = await personas.GuardarPasajeroAsync(new Pasajero
