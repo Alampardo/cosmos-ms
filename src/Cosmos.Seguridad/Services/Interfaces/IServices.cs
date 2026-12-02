@@ -11,6 +11,8 @@ public interface IAuthService
 public interface ITokenService
 {
     (string Token, DateTime Expira) GenerarToken(Usuario usuario);
+    /// <summary>Token de invitado: id negativo aleatorio, rol INVITADO, solo reservar y pagar.</summary>
+    (string Token, DateTime Expira) GenerarTokenInvitado();
 }
 
 public interface IPasswordHasher

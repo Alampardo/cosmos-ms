@@ -9,6 +9,29 @@ public class JwtSettings
     public string Issuer { get; set; } = null!;
     public string Audience { get; set; } = null!;
     public int ExpiraMinutos { get; set; } = 120;
+    /// <summary>Duración del token de invitado (compra sin cuenta): alcanza para reservar y pagar.</summary>
+    public int InvitadoMinutos { get; set; } = 30;
+}
+
+/// <summary>
+/// Compra sin cuenta. El invitado recibe un token corto con un id de usuario NEGATIVO y aleatorio
+/// (no existe en la tabla usuario): Ventas y Pagos lo tratan como dueño de su reserva y su pago, y
+/// otro invitado no los ve porque tiene otro id. Solo puede reservar y pagar con QR.
+/// </summary>
+public static class Invitado
+{
+    public const string Rol = "INVITADO";
+    public static readonly string[] Permisos = ["VENTAS_CREAR", "PAGOS_REGISTRAR"];
+    /// <summary>Política de límite de pedidos de POST /api/auth/invitado.</summary>
+    public const string Limite = "invitado";
+}
+
+public class InvitadoOptions
+{
+    public const string Seccion = "Invitados";
+    /// <summary>Tokens de invitado por IP cada <see cref="VentanaMinutos"/> (frena el bloqueo masivo de asientos).</summary>
+    public int TokensPorIp { get; set; } = 10;
+    public int VentanaMinutos { get; set; } = 10;
 }
 
 /// <summary>Códigos de permiso que este servicio usa directamente.</summary>

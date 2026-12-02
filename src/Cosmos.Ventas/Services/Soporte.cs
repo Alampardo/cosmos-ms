@@ -8,6 +8,9 @@ namespace Cosmos.Ventas.Services;
 public record UsuarioActual(int Id, string Username, IReadOnlySet<string> Roles, IReadOnlySet<string> Permisos, string? Sucursal = null)
 {
     public bool Tiene(string permiso) => Permisos.Contains(permiso);
+    /// <summary>Compra sin cuenta (token de invitado de Seguridad: id negativo, rol INVITADO).</summary>
+    public bool EsInvitado => Roles.Contains(RolInvitado);
+    public const string RolInvitado = "INVITADO";
 
     public static UsuarioActual Desde(ClaimsPrincipal user) => new(
         int.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)
@@ -36,6 +39,8 @@ public class ReservasOptions
     public int MinutosExpiracion { get; set; } = 15;
     /// <summary>Cada cuánto corre el proceso que libera las reservas vencidas.</summary>
     public int IntervaloLimpiezaSegundos { get; set; } = 30;
+    /// <summary>Asientos por reserva de un invitado (compra sin cuenta).</summary>
+    public int MaxAsientosInvitado { get; set; } = 4;
 }
 
 public static class Dias

@@ -113,6 +113,11 @@ public class ReservaRepository(VentasDbContext db) : IReservaRepository
                                 ORDER BY id_reserva FOR UPDATE")
         .ToListAsync();
 
+    public Task<int?> PendienteDelUsuarioAsync(int idUsuario, DateTime ahora) => db.Reservas
+        .Where(r => r.IdUsuario == idUsuario && r.Estado == EstadoReserva.PENDIENTE && r.ExpiraEn > ahora)
+        .Select(r => (int?)r.IdReserva)
+        .FirstOrDefaultAsync();
+
     public Task<List<ReservaAsiento>> ObtenerDetalleAsync(int idReserva) => db.ReservaAsientos
         .Include(d => d.Pasajero)
         .Where(d => d.IdReserva == idReserva)

@@ -21,6 +21,8 @@ export interface Sesion {
   sucursal: string | null;
 }
 
+export const RolInvitado = 'INVITADO';
+
 export type MotivoCierre = 'manual' | 'expirada';
 
 @Injectable({ providedIn: 'root' })
@@ -34,6 +36,8 @@ export class AuthService {
   readonly usuario = this.sesion.asReadonly();
   readonly autenticado = computed(() => this.sesion() !== null);
   readonly permisos = computed(() => new Set(this.sesion()?.permisos ?? []));
+  /** Compra sin cuenta: token corto de Seguridad con rol INVITADO (solo reservar y pagar con QR). */
+  readonly esInvitado = computed(() => this.sesion()?.roles.includes(RolInvitado) ?? false);
 
   constructor() {
     this.restaurar();
@@ -41,6 +45,18 @@ export class AuthService {
 
   login(usuario: string, password: string): Observable<Sesion> {
     return this.http.post<LoginRespuesta>(api('/api/auth/login'), { usuario, password }).pipe(
+      map(r => {
+        const sesion = this.desdeToken(r.token);
+        if (!sesion) throw new Error('El servidor devolvió un token ilegible.');
+        this.guardar(sesion);
+        return sesion;
+      })
+    );
+  }
+
+  /** Pide a Seguridad un token de invitado para comprar sin iniciar sesión. */
+  entrarComoInvitado(): Observable<Sesion> {
+    return this.http.post<{ token: string }>(api('/api/auth/invitado'), {}).pipe(
       map(r => {
         const sesion = this.desdeToken(r.token);
         if (!sesion) throw new Error('El servidor devolvió un token ilegible.');
@@ -66,10 +82,13 @@ export class AuthService {
   }
 
   cerrarSesion(motivo: MotivoCierre = 'manual'): void {
+    const invitado = this.sesion()?.roles.includes(RolInvitado);
     clearTimeout(this.temporizador);
     this.sesion.set(null);
     try { localStorage.removeItem(AuthService.Clave); } catch { /* almacenamiento bloqueado */ }
-    const queryParams = motivo === 'expirada' ? { motivo, volver: this.router.url.startsWith('/login') ? null : this.router.url } : {};
+    const queryParams = motivo === 'expirada' && !invitado
+      ? { motivo, volver: this.router.url.startsWith('/login') ? null : this.router.url }
+      : motivo === 'expirada' ? { motivo: 'invitado-expirada' } : {};
     void this.router.navigate(['/login'], { queryParams });
   }
 

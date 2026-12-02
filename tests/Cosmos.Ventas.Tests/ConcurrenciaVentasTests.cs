@@ -184,6 +184,37 @@ public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
     }
 
+    [Fact]
+    public async Task Un_invitado_compra_con_limites_y_no_ve_reservas_ajenas()
+    {
+        var idViaje = await ProgramarViaje();
+        var invitado = app.Invitado(-900);
+        object ConCorreo(params (int, string)[] asientos) => new
+        {
+            idViaje,
+            cliente = new { documento = $"CLI-{asientos[0].Item2}", nombres = "Cliente", apellidos = "Invitado", email = "invitado@correotecnoweb.com" },
+            asientos = asientos.Select(a => new { numero = a.Item1, pasajero = new { documento = a.Item2, nombres = "P", apellidos = a.Item2 } })
+        };
+
+        // Más de 4 asientos, o sin correo: 400.
+        var cinco = await invitado.PostAsJsonAsync("/api/reservas", ConCorreo((1, "I-1"), (2, "I-2"), (3, "I-3"), (4, "I-4"), (5, "I-5")));
+        Assert.Equal(HttpStatusCode.BadRequest, cinco.StatusCode);
+        var sinCorreo = await invitado.PostAsJsonAsync("/api/reservas", Reserva(idViaje, (1, "I-1")));
+        Assert.Equal(HttpStatusCode.BadRequest, sinCorreo.StatusCode);
+
+        var reserva = await CrearReserva(invitado, ConCorreo((1, "I-1"), (2, "I-2")));
+        var idReserva = reserva.GetProperty("idReserva").GetInt32();
+        // Una sola reserva pendiente a la vez.
+        var otra = await invitado.PostAsJsonAsync("/api/reservas", ConCorreo((3, "I-3")));
+        Assert.Equal(HttpStatusCode.Conflict, otra.StatusCode);
+        // Otro invitado (otro id negativo) no la ve; tampoco puede cobrar en efectivo.
+        Assert.Equal(HttpStatusCode.Forbidden, (await app.Invitado(-901).GetAsync($"/api/reservas/{idReserva}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await invitado.PostAsync($"/api/reservas/{idReserva}/confirmar", null)).StatusCode);
+        // Cancelada la pendiente, puede reservar de nuevo.
+        Assert.Equal(HttpStatusCode.NoContent, (await invitado.DeleteAsync($"/api/reservas/{idReserva}")).StatusCode);
+        await CrearReserva(invitado, ConCorreo((3, "I-3")));
+    }
+
     // =====================================================================
     //  Anulación, permisos y buses dados de baja
     // =====================================================================

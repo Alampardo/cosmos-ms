@@ -289,6 +289,31 @@ Dos partes: la administración (catálogo y seguridad) y el flujo completo de ve
 - **Diseño propio** (`src/styles.scss`, sin librerías de UI). En pantallas angostas el menú pasa a
   panel deslizable y las tablas se muestran como tarjetas.
 
+## Compra sin cuenta (invitado)
+
+La pantalla de ingreso muestra a la derecha las **próximas salidas** (en el celular, debajo del
+formulario). Al tocar una, el visitante pasa directo al plano de asientos de esa salida sin iniciar
+sesión, y sigue el recorrido normal: pasajeros → pago con QR → boletos.
+
+- `GET /api/salidas?cantidad=12` (Ventas, **público**): viajes programados con salida futura, los más
+  próximos primero, con precio y asientos libres. Máximo 20. Para el precio, Ventas consulta
+  `/api/tarifas/vigente` de Catálogo, que ahora acepta pedidos sin token *dentro de la red de Docker*;
+  el gateway sigue pidiendo token para esa ruta.
+- `POST /api/auth/invitado` (Seguridad, **público**): devuelve un JWT de **30 minutos**
+  (`Jwt:InvitadoMinutos`) con `sub` **negativo y aleatorio** (no existe en la tabla `usuario`),
+  `role` = `INVITADO` y solo `VENTAS_CREAR` y `PAGOS_REGISTRAR`. Ventas y Pagos ya comparan el dueño de
+  cada reserva y pago con `sub`, así que un invitado solo ve lo suyo y no puede cobrar en efectivo,
+  programar viajes ni ver ventas ajenas.
+- **Límites contra el bloqueo de asientos:**
+  - Seguridad da hasta **10 tokens de invitado por IP cada 10 minutos** (`Invitados:TokensPorIp`,
+    `Invitados:VentanaMinutos`); después responde **429**. El gateway le pasa la IP del cliente en
+    `X-Forwarded-For`.
+  - Ventas: hasta **4 asientos** por reserva (`Reservas:MaxAsientosInvitado`), **una reserva pendiente
+    a la vez** (409) y **correo del comprador obligatorio** (400). La reserva vence a los 15 minutos
+    como cualquier otra.
+- En la interfaz, la barra superior dice *Compra sin cuenta* y el botón *Iniciar sesión* cierra la
+  sesión de invitado y vuelve al ingreso. El menú solo ofrece Inicio, Comprar pasajes y Mis boletos.
+
 ## Flujo de venta
 
 | Pantalla | Ruta | Permiso |

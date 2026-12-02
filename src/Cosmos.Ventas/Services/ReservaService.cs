@@ -23,9 +23,26 @@ public class ReservaService(
     IOptions<ReservasOptions> opciones,
     ILogger<ReservaService> logger) : IReservaService
 {
+    /// <summary>
+    /// Límites de la compra sin cuenta, para que nadie bloquee un bus entero con tokens de invitado:
+    /// pocos asientos por reserva, una reserva pendiente a la vez y correo obligatorio (es la única
+    /// forma de contactar al comprador; Libélula también lo usa).
+    /// </summary>
+    private async Task ValidarInvitadoAsync(CrearReservaDto dto, UsuarioActual usuario)
+    {
+        var max = opciones.Value.MaxAsientosInvitado;
+        if (dto.Asientos.Count > max)
+            throw new BadRequestException($"Sin cuenta se compran hasta {max} asientos por vez. Inicie sesión para comprar más.");
+        if (string.IsNullOrWhiteSpace(dto.Cliente.Email))
+            throw new BadRequestException("Sin cuenta, el correo del comprador es obligatorio.");
+        if (await reservas.PendienteDelUsuarioAsync(usuario.Id, DateTime.Now) is { } pendiente)
+            throw new ConflictException($"Ya tiene la reserva {pendiente} pendiente de pago: páguela o cancélela antes de reservar otra.");
+    }
+
     public async Task<ReservaDto> CrearAsync(CrearReservaDto dto, UsuarioActual usuario)
     {
         var numeros = dto.Asientos.Select(a => a.Numero).ToList();
+        if (usuario.EsInvitado) await ValidarInvitadoAsync(dto, usuario);
         if (numeros.Distinct().Count() != numeros.Count)
             throw new BadRequestException("Hay números de asiento repetidos en la solicitud.");
         var documentos = dto.Asientos.Select(a => a.Pasajero.Documento.Trim()).ToList();

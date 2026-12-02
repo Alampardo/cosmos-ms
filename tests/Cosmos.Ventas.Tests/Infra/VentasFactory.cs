@@ -73,6 +73,9 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public HttpClient Vendedor(int id, string? sucursal = "Terminal Santa Cruz") => Cliente(id, $"vendedor{id}", ["VENDEDOR"],
         ["CATALOGO_VER", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_EFECTIVO", "PAGOS_REGISTRAR"], sucursal);
 
+    /// <summary>Compra sin cuenta: como el token de invitado de Seguridad (id negativo, rol INVITADO).</summary>
+    public HttpClient Invitado(int id) => Cliente(id, $"invitado{-id}", ["INVITADO"], ["VENTAS_CREAR", "PAGOS_REGISTRAR"]);
+
     public HttpClient Pasajero(int id) => Cliente(id, $"pasajero{id}", ["PASAJERO"],
         ["CATALOGO_VER", "VENTAS_CREAR", "PAGOS_REGISTRAR"]);
 

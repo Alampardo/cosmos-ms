@@ -51,6 +51,8 @@ public interface IReservaRepository
     Task<Dictionary<int, Reserva>> ObtenerPorIdsAsync(IEnumerable<int> ids);
     /// <summary>Documentos de pasajeros que ya tienen boleto vigente o reserva activa en el viaje.</summary>
     Task<List<string>> DocumentosOcupadosAsync(int idViaje, IReadOnlyCollection<string> documentos, DateTime ahora);
+    /// <summary>Id de una reserva PENDIENTE y no vencida del usuario, o null.</summary>
+    Task<int?> PendienteDelUsuarioAsync(int idUsuario, DateTime ahora);
 }
 
 public interface IPersonaRepository

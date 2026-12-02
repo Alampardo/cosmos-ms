@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { mensajeDeError } from '../../core/http/api';
 import { CrearReserva } from '../../core/models/ventas';
 import { ReservasService } from '../../core/services/ventas.services';
@@ -55,7 +56,7 @@ function documentosDistintos(arr: AbstractControl): ValidationErrors | null {
               <label class="campo"><span>Nombres</span><input formControlName="nombres" maxlength="100" autocomplete="given-name" /><app-error-campo [control]="cliente.controls['nombres']" /></label>
               <label class="campo"><span>Apellidos</span><input formControlName="apellidos" maxlength="100" autocomplete="family-name" /><app-error-campo [control]="cliente.controls['apellidos']" /></label>
               <label class="campo"><span>Teléfono <span class="opcional">(opcional)</span></span><input type="tel" formControlName="telefono" maxlength="20" autocomplete="tel" /><app-error-campo [control]="cliente.controls['telefono']" /></label>
-              <label class="campo"><span>Correo <span class="opcional">(opcional)</span></span><input type="email" formControlName="email" maxlength="150" autocomplete="email" /><app-error-campo [control]="cliente.controls['email']" /></label>
+              <label class="campo"><span>Correo @if (!invitado) {<span class="opcional">(opcional)</span>}</span><input type="email" formControlName="email" maxlength="150" autocomplete="email" /><app-error-campo [control]="cliente.controls['email']" /></label>
             </div>
           </section>
 
@@ -118,6 +119,8 @@ export class PasajerosComponent {
   protected readonly modo = modoDe(this.ruta);
   protected readonly base = baseDe(this.modo);
   protected readonly hoy = hoyIso();
+  /** Sin cuenta, el correo es obligatorio: es el único contacto con el comprador (lo exige Ventas). */
+  protected readonly invitado = inject(AuthService).esInvitado();
   protected readonly compra = inject(CompraService).de(Number(this.ruta.snapshot.paramMap.get('idViaje')));
   protected readonly numeros = this.compra?.asientos.map(a => a.numero).join(', ') ?? '';
   protected readonly total = this.compra?.asientos.reduce((s, a) => s + (a.precio ?? 0), 0) ?? 0;
@@ -130,7 +133,7 @@ export class PasajerosComponent {
   protected readonly form = this.fb.group({
     cliente: this.fb.group({
       documento: ['', DOCUMENTO], nombres: ['', NOMBRE], apellidos: ['', NOMBRE],
-      telefono: ['', Validators.maxLength(20)], email: ['', [Validators.email, Validators.maxLength(150)]]
+      telefono: ['', Validators.maxLength(20)], email: ['', [Validators.email, Validators.maxLength(150), ...(this.invitado ? [Validators.required] : [])]]
     }),
     pasajeros: this.fb.array(
       (this.compra?.asientos ?? []).map(() => this.fb.group({

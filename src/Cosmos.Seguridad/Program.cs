@@ -6,6 +6,7 @@ using Cosmos.Seguridad.Repositories;
 using Cosmos.Seguridad.Repositories.Interfaces;
 using Cosmos.Seguridad.Services;
 using Cosmos.Seguridad.Services.Interfaces;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -62,6 +63,33 @@ builder.Services
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Politicas.GestionarSeguridad, p => p.RequireClaim(CosmosClaims.Permiso, PermisosSistema.GestionarSeguridad));
 
+// ---------- Invitados: límite de tokens por IP ----------
+// Detrás del gateway la IP de la conexión es la del gateway: Ocelot manda la del cliente en
+// X-Forwarded-For (ver ocelot.json). Solo el gateway está publicado, así que la cabecera es confiable.
+var invitados = builder.Configuration.GetSection(InvitadoOptions.Seccion).Get<InvitadoOptions>() ?? new InvitadoOptions();
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.OnRejected = async (ctx, ct) =>
+    {
+        ctx.HttpContext.Response.ContentType = "application/problem+json";
+        await ctx.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            status = 429, title = "Demasiados pedidos",
+            detail = "Se pidieron demasiadas compras sin cuenta desde esta conexión. Espere unos minutos o inicie sesión."
+        }, ct);
+    };
+    o.AddPolicy(Invitado.Limite, http => RateLimitPartition.GetFixedWindowLimiter(
+        (http.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim() is { Length: > 0 } ip ? ip : null)
+            ?? http.Connection.RemoteIpAddress?.ToString() ?? "?",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = invitados.TokensPorIp,
+            Window = TimeSpan.FromMinutes(invitados.VentanaMinutos),
+            QueueLimit = 0
+        }));
+});
+
 // ---------- API ----------
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -94,6 +122,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { servicio = "Cosmos.Seguridad", estado = "ok" }))
    .AllowAnonymous();
