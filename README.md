@@ -662,6 +662,10 @@ registrarlo antes de su primera compra y ver sus compras.
   minúsculas. Si dos altas del mismo documento llegan a la vez, el índice único deja pasar una y la otra
   recibe 409.
 - Corregir el documento no rompe la historia: las ventas apuntan al cliente por su id.
+- **Quién actualiza al cliente al reservar.** Con `CLIENTES_GESTIONAR` (vendedor, admin), la reserva reemplaza
+  el nombre y el contacto del cliente registrado con ese documento. Sin el permiso (invitado o pasajero), lo
+  registrado manda: solo se completan teléfono o correo vacíos. Así nadie que reserve con un CI ajeno cambia
+  el nombre o el correo de otra persona, adonde Notificaciones envía sus boletos y anulaciones.
 - **Fecha de nacimiento y edad.** La fecha es opcional (no futura, hasta 120 años). La edad no se guarda,
   porque cambia con el tiempo: Ventas la calcula al consultar (`edad` en la ficha) y resta un año si todavía
   no llegó el cumpleaños. La reserva no envía la fecha, así que comprar no la borra. Para exigirla (por

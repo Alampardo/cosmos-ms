@@ -207,9 +207,16 @@ Verificar (@((Api GET "$Gateway/api/devoluciones?idPago=$($pago1.idPago)" $adm).
 
 # ------------------------------------------------------------------ estado final
 Titulo 'Estado final de las colas'
-$vacias = Esperar { $q = @(Mq 'queues/%2F' | Where-Object { $_.name -like '*eventos*' }); if (@($q | Where-Object { $_.messages -gt 0 }).Count -eq 0) { , $q } } 15
-foreach ($q in @(Mq 'queues/%2F' | Where-Object { $_.name -like '*eventos*' })) { Write-Host "      $($q.name): $($q.messages) mensajes, $($q.consumers) consumidor(es)" }
-Verificar ($null -ne $vacias) 'Todas las colas quedaron vacías, incluidas las de mensajes muertos (.dlq)'
+# Una cola sin consumidor es la de un servicio de perfil opcional que no está levantado (Reportes,
+# Notificaciones): sus eventos esperan ahí a propósito, hasta que arranque. Se exigen vacías las colas
+# con consumidor y TODAS las de mensajes muertos (.dlq).
+$aRevisar = { param($q) $q.name -like '*.dlq' -or $q.consumers -gt 0 }
+$vacias = Esperar { $q = @(Mq 'queues/%2F' | Where-Object { $_.name -like '*eventos*' } | Where-Object { & $aRevisar $_ }); if (@($q | Where-Object { $_.messages -gt 0 }).Count -eq 0) { , $q } } 15
+foreach ($q in @(Mq 'queues/%2F' | Where-Object { $_.name -like '*eventos*' })) {
+    $nota = if (& $aRevisar $q) { '' } else { ' (servicio no levantado: los eventos esperan)' }
+    Write-Host "      $($q.name): $($q.messages) mensajes, $($q.consumers) consumidor(es)$nota"
+}
+Verificar ($null -ne $vacias) 'Las colas con consumidor y las de mensajes muertos (.dlq) quedaron vacías'
 
 Write-Host ''
 if ($script:fallas -eq 0) {
