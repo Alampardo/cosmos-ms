@@ -20,7 +20,7 @@ src/
 frontend/                      ← Angular 19 (:4200), habla SOLO con el gateway :5000
 tests/
   Cosmos.Ventas.Tests/         ← concurrencia y eventos del SAGA, contra MySQL real
-  Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y pasarela Libélula
+  Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y Libélula (con su API simulada)
   Cosmos.Reportes.Tests/       ← idempotencia y totales de los reportes, contra MongoDB real
 scripts/
   e2e-saga.ps1                 ← prueba de punta a punta del SAGA con RabbitMQ real (por el gateway)
@@ -674,24 +674,97 @@ Consultas (`ConsultasTests`):
 
 ## La pasarela
 
-`IPasarelaPago` tiene dos operaciones: **generar un cobro** y **verificar su estado**. La activa se
-elige con `Pasarela:Activa`; controladores y servicios solo conocen la interfaz.
+`IPasarelaPago` tiene dos operaciones: **generar un cobro** y **verificar su estado**. Controladores y
+servicios solo conocen la interfaz; la implementación se elige con **`Pasarela:Proveedor`**:
 
-- **`PasarelaSimulada`** (activa). Guarda sus transacciones en `pasarela_simulada_transaccion`, como lo
-  haría una pasarela externa de su lado, y genera un **QR real** (QRCoder, PNG) que contiene la URL de
-  pago, la referencia y el monto. Su pantalla (`/pasarela-simulada/{id}`, a través del gateway) permite
-  marcar el pago como **exitoso** (opcionalmente por otro monto) o **rechazado**. Al hacerlo avisa al
-  callback igual que Libélula.
-- **`PasarelaLibelula`** (estructura lista, inactiva). Hace `POST https://api.libelula.bo/rest/deuda/registrar`
-  con `appkey`, `identificador`, `callback_url`, `url_retorno`, `moneda: "BOB"`, los datos del cliente y
-  `lineas_detalle_deuda`, una línea por boleto con `concepto`, `cantidad`, `costo_unitario` y
-  `descuento_unitario`. De la respuesta lee `url_pasarela_pagos`, `id_transaccion`, `codigo_recaudacion`
-  y `qr_simple_url`. Libélula avisa al `callback_url` con `transaction_id` e `identificador` en la query.
-  Se activa con `Pasarela:Activa = "Libelula"` y `Pasarela:Libelula:AppKey`, hoy vacía; sin ella el
-  servicio no arranca.
-  **Pendiente:** la especificación no incluye cómo consultar el estado de una deuda. La ruta
-  `Pasarela:Libelula:RutaConsultar` y los campos que se leen son supuestos: hay que confirmarlos con la
-  documentación de Libélula antes de activarla.
+| `Pasarela:Proveedor` | Qué usa | Para qué |
+|---|---|---|
+| `Simulada` (**por defecto**) | `PasarelaSimulada`, dentro de Pagos | Desarrollo, demostración, pruebas automáticas y e2e: no necesita internet ni credenciales |
+| `Libelula` | `PasarelaLibelula`, la API de Libélula | Cobros reales (ambiente de testing o de producción de Libélula) |
+
+**`PasarelaSimulada`.**
+- Guarda sus transacciones en `pasarela_simulada_transaccion`, como lo haría una pasarela externa de su lado.
+- Genera un **QR real** (QRCoder, PNG) con la URL de pago, la referencia y el monto.
+- Su pantalla (`/pasarela-simulada/{id}`, por el gateway) dice "Pasarela SIMULADA" y permite marcar el
+  pago como **exitoso** (opcionalmente por otro monto) o **rechazado**. Al hacerlo avisa al callback
+  igual que Libélula.
+
+**`PasarelaLibelula`**, según la guía de integración de Libélula (v2.7):
+- **Registrar la deuda:** `POST {BaseUrl}rest/deuda/registrar` con:
+  - `appkey`;
+  - `identificador`: la referencia del cobro, `CSM-PAG-…`;
+  - `callback_url`, `url_retorno` y `moneda: "BOB"`;
+  - los datos del cliente;
+  - `lineas_detalle_deuda`: una línea por asiento con `concepto` (ruta, salida y asiento), `cantidad`,
+    `costo_unitario` y `descuento_unitario`.
+- **Lo que se guarda en el pago:** de la respuesta, `id_transaccion`, `url_pasarela_pagos`,
+  `qr_simple_url` y `codigo_recaudacion`.
+- **El QR:** la pantalla de pago muestra el **`qr_simple_url` de Libélula**, no un QR generado
+  localmente. El enlace "Pagar con tarjeta u otro medio" abre `url_pasarela_pagos`. Con Libélula no
+  aparece nada que diga "simulador", y la pantalla `/pasarela-simulada` responde 404.
+- **El aviso (callback):** Libélula hace un `GET` al `callback_url` agregando `?transaction_id=…`. Como
+  la guía no manda el identificador, Pagos lo incluye en el `callback_url` al registrar la deuda
+  (`…/api/pasarela/callback?identificador=CSM-PAG-…`). Así llegan los dos.
+  En producción (probado el 25/11/2026 con un pago real) Libélula manda en `transaction_id` **el
+  identificador de la deuda** (`CSM-PAG-…`), no el `id_transaccion` que devolvió al registrarla. Pagos
+  acepta cualquiera de los dos.
+- **La verificación:** usa **CONSULTAR PAGOS** (`POST rest/deuda/consultar_pagos`, con `appkey`,
+  `fecha_inicial` y `fecha_final`), el servicio de consulta que documenta la guía. Pide los pagos desde
+  un día antes del registro hasta mañana y busca el que tenga **ese identificador y ese
+  `id_transaccion`**. Si no está, el pago sigue pendiente.
+
+### Configurar Libélula
+
+1. **La appkey** la entrega Libélula. Se lee **solo** de la variable de entorno **`LIBELULA_APPKEY`**: no
+   está en ningún `appsettings.json` ni en ningún archivo del repositorio, y `.env` está en `.gitignore`.
+   Si el proveedor es `Libelula` y falta la variable, Pagos no arranca.
+   - Con Docker, en el `.env`:
+     ```
+     PASARELA_PROVEEDOR=Libelula
+     LIBELULA_APPKEY=<la appkey de Libélula>
+     PASARELA_CALLBACK_URL=https://<dirección pública>/api/pasarela/callback
+     ```
+     y `docker compose up -d pagos`. `docker-compose.yml` toma `LIBELULA_APPKEY` del entorno; no la escribe.
+   - Sin Docker (PowerShell, en la terminal donde se arranca Pagos):
+     ```powershell
+     $env:LIBELULA_APPKEY = "<la appkey>"
+     $env:Pasarela__Proveedor = "Libelula"
+     $env:Pasarela__CallbackUrl = "https://<dirección pública>/api/pasarela/callback"
+     dotnet run --project src/Cosmos.Pagos
+     ```
+2. **La URL base** es configurable (`Pasarela:Libelula:BaseUrl`; en Docker, `LIBELULA_URL_BASE`). Por
+   defecto apunta al **ambiente de testing** de Libélula, `http://www.todotix.com:10888/`; producción es
+   `https://api.todotix.com/`.
+3. **El callback necesita una URL pública.** Libélula avisa desde internet, así que `localhost` o
+   `http://gateway:8080` no le sirven:
+   - en un servidor, la dirección pública del gateway (`https://api.flotacosmos.bo/api/pasarela/callback`);
+   - en desarrollo, un túnel hacia el gateway, por ejemplo `ngrok http 5000` o
+     `cloudflared tunnel --url http://localhost:5000`, y usar la URL `https://…` que entrega.
+
+   Si la dirección no es pública, Pagos lo advierte al arrancar. El pago igual se acredita cuando la
+   pantalla de pago consulta el estado (cada 3 s), porque esa consulta también verifica con Libélula. Lo
+   que se pierde es el aviso cuando el cliente cierra la pantalla antes.
+4. **Volver al simulador:** `PASARELA_PROVEEDOR=Simulada`, o borrar la variable, y
+   `docker compose up -d pagos`. Las pruebas automáticas y los e2e usan siempre el simulador.
+
+### El callback no se cree
+
+`GET|POST /api/pasarela/callback?identificador=…&transaction_id=…` es público y cualquiera puede llamarlo.
+1. El **identificador** tiene que ser un cobro de Pagos. Si no vino, se busca el cobro por la
+   transacción.
+2. El **`transaction_id`** tiene que ser de ese cobro: el que devolvió la pasarela al registrarlo o
+   el propio identificador, que es lo que manda Libélula.
+3. Si el cobro **ya está resuelto** (aviso repetido), no se hace nada y se responde su estado.
+4. Recién entonces se **consulta a la pasarela**. Solo se acredita si informa el pago de esa
+   transacción **por el mismo monto**. Si informa otro monto, el pago queda RECHAZADO (Ventas libera
+   los asientos) y se registra la devolución `MONTO_INCORRECTO`.
+
+Un aviso que falla 1 o 2 se registra en el log (`Aviso de pasarela DESCARTADO (motivo): identificador,
+transaction_id, remitente`) y se responde **200 con estado `DESCARTADO`**: reintentarlo no lo volvería
+válido. Nunca acredita.
+
+Con el pago acreditado, el resto no cambia: `pago.confirmado` sale por el outbox, Ventas emite los
+boletos y Reportes los registra.
 
 ## Seguridad del cobro
 
@@ -724,7 +797,28 @@ doble. El aviso que manda la pantalla simulada entra al mismo servidor de prueba
 - Anulaciones parciales → devoluciones parciales, idempotentes y que no superan lo acreditado.
 - Anulación de una venta en efectivo (`idPago` nulo) → ninguna devolución.
 - El publicador puede leer el outbox con EF.
-- `PasarelaLibelula` con un HTTP falso: el JSON enviado respeta el contrato y la respuesta se interpreta bien.
+- `PasarelaLibelula` con un HTTP falso: el JSON enviado respeta el contrato, el `callback_url` lleva el
+  identificador y CONSULTAR PAGOS se interpreta bien (solo cuenta el pago con ese identificador y esa transacción).
+- **Libélula de punta a punta, contra su API simulada en memoria** (`LibelulaCallbackTests`, sin red: la
+  API falsa rechaza cualquier otro host). Pagos corre con `Pasarela:Proveedor = Libelula`:
+  - **Registro exitoso:** se envían la referencia `CSM-PAG-…`, BOB, el callback con el identificador y un
+    renglón por asiento. Se guardan `id_transaccion`, `url_pasarela_pagos`, `codigo_recaudacion` y
+    `qr_simple_url`, que es el QR que recibe el frontend. `/pasarela-simulada` da 404.
+  - **Callback válido:** antes del pago no acredita; después, consulta CONSULTAR PAGOS y acredita, con un
+    `pago.confirmado` por el monto.
+  - **Identificador inexistente** (o transacción ajena, o sin datos): DESCARTADO, sin consultar a
+    Libélula y sin acreditar, aunque el cobro real esté pagado.
+  - **Monto distinto:** RECHAZADO, `pago.rechazado` sin `pago.confirmado`, y devolución `MONTO_INCORRECTO`
+    por lo que entró.
+  - **Callback repetido:** 10 avisos simultáneos y uno más después, y se acredita una sola vez.
+
+**Resultado con la integración de Libélula** (Docker, proveedor por defecto `Simulada`):
+- Pruebas automáticas: **55/55** (Pagos 23, Ventas 27, Reportes 5).
+- SAGA (`e2e-saga.ps1`): **28/28**. El aviso falso ahora responde `DESCARTADO`.
+- Reportes (`e2e-reportes.ps1`): **21/21**.
+- Recorrido de venta en el navegador: **35/35**.
+
+Contra la API real de Libélula no se probó, porque hace falta una appkey.
 
 ---
 

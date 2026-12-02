@@ -53,10 +53,18 @@ const CADA_MS = 3000;
             </div>
 
             @if (p.urlPasarela) {
-              <a class="btn btn--secundario simulador" [href]="p.urlPasarela" target="_blank" rel="noopener">
-                Abrir el simulador de pago <span aria-hidden="true">↗</span>
-              </a>
-              <p class="texto-3 ayuda">Se abre en otra ventana. Allí puede marcar el pago como exitoso o rechazado; esta pantalla se actualiza sola.</p>
+              @if (p.pasarela === 'SIMULADA') {
+                <a class="btn btn--secundario simulador" [href]="p.urlPasarela" target="_blank" rel="noopener">
+                  Abrir el simulador de pago <span aria-hidden="true">↗</span>
+                </a>
+                <p class="texto-3 ayuda">Se abre en otra ventana. Allí puede marcar el pago como exitoso o rechazado; esta pantalla se actualiza sola.</p>
+              } @else {
+                <!-- Pasarela real (Libélula): el QR es el qr_simple_url que devolvió; aquí, otros medios de pago. -->
+                <a class="btn btn--secundario simulador" [href]="p.urlPasarela" target="_blank" rel="noopener">
+                  Pagar con tarjeta u otro medio <span aria-hidden="true">↗</span>
+                </a>
+                <p class="texto-3 ayuda">Se abre la pasarela de pagos en otra ventana. Al acreditarse el pago, esta pantalla se actualiza sola.</p>
+              }
             }
           </section>
 

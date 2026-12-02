@@ -31,8 +31,8 @@ export class BuscadorComponent {
       </span>
       <label class="paginador__tamano">
         Por página
-        <select [value]="l.tamano()" (change)="l.cambiarTamano(+$any($event.target).value)">
-          @for (t of [5, 10, 25, 50]; track t) { <option [value]="t">{{ t }}</option> }
+        <select (change)="l.cambiarTamano(+$any($event.target).value)">
+          @for (t of [5, 10, 25, 50]; track t) { <option [value]="t" [selected]="t === l.tamano()">{{ t }}</option> }
         </select>
       </label>
       <div class="paginador__botones">

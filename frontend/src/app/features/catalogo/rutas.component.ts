@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
@@ -72,6 +72,16 @@ export class RutasComponent extends PaginaListado<Ruta> {
   }
 }
 
+/** Velocidad promedio de un bus interdepartamental (la de las rutas cargadas ronda los 55 km/h). */
+export const VELOCIDAD_PROMEDIO_KMH = 55;
+
+/** Minutos de viaje para una distancia, redondeados a 5 min: 380 km → 415 min. Null si no hay distancia válida. */
+export const tiempoEstimado = (km: number | string | null): number | null => {
+  const d = Number(km);
+  if (km === null || km === '' || !Number.isFinite(d) || d <= 0) return null;
+  return Math.max(5, Math.round((d / VELOCIDAD_PROMEDIO_KMH) * 60 / 5) * 5);
+};
+
 /** Regla del catálogo: origen y destino no pueden ser la misma ciudad. */
 function ciudadesDistintas(g: AbstractControl): ValidationErrors | null {
   const { idCiudadOrigen: o, idCiudadDestino: d } = g.value;
@@ -125,7 +135,10 @@ function destinosValidos(ciudades: Ciudad[], rutas: Ruta[], idOrigen: number | n
           </label>
           <label class="campo">
             <span>Tiempo estimado (minutos)</span>
-            <input type="number" formControlName="tiempoEstimadoMin" min="1" step="1" inputmode="numeric" />
+            <input type="number" formControlName="tiempoEstimadoMin" readonly tabindex="-1" aria-describedby="tiempo-ayuda" />
+            <small id="tiempo-ayuda" class="campo__ayuda">
+              @if (form.controls.tiempoEstimadoMin.value; as min) { ≈ {{ duracion(min) }} · } Se calcula solo con la distancia, a {{ velocidad }} km/h promedio.
+            </small>
             <app-error-campo [control]="form.controls.tiempoEstimadoMin" />
           </label>
         </div>
@@ -150,6 +163,9 @@ export class RutaFormComponent extends PaginaFormulario {
     activo: [true]
   }, { validators: ciudadesDistintas });
 
+  protected readonly duracion = duracion;
+  protected readonly velocidad = VELOCIDAD_PROMEDIO_KMH;
+
   protected readonly origen = toSignal(this.form.controls.idCiudadOrigen.valueChanges, { initialValue: null });
   /** Solo ciudades de otro departamento y sin ruta ya registrada desde el origen elegido. */
   protected readonly destinos = computed(() =>
@@ -158,10 +174,13 @@ export class RutaFormComponent extends PaginaFormulario {
   constructor() {
     super();
     // Al cambiar el origen, el destino elegido puede dejar de ser válido.
-    this.form.controls.idCiudadOrigen.valueChanges.subscribe(() => {
+    this.form.controls.idCiudadOrigen.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       const d = this.form.controls.idCiudadDestino.value;
       if (d !== null && !this.destinos().some(c => c.idCiudad === d)) this.form.controls.idCiudadDestino.setValue(null);
     });
+    // El tiempo se calcula solo a partir de la distancia.
+    this.form.controls.distanciaKm.valueChanges.pipe(takeUntilDestroyed()).subscribe(km =>
+      this.form.controls.tiempoEstimadoMin.setValue(tiempoEstimado(km)));
     this.cargar(forkJoin([inject(CiudadesService).listar(), this.rutas.listar(), this.id ? this.rutas.obtener(this.id) : of(null)]),
       ([ciudades, rutas, r]) => {
         this.ciudades.set([...ciudades].sort((a, b) => a.nombre.localeCompare(b.nombre)));

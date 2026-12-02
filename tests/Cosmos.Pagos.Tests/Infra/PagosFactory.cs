@@ -31,6 +31,10 @@ public class PagosFactory : WebApplicationFactory<Program>, IAsyncLifetime
         ? (s.EndsWith(';') ? s : s + ";") : "Server=localhost;Port=3306;User=root;Password=;";
     public static string Conexion => $"{Servidor}Database={BaseDatos};";
 
+    /// <summary>Base de ESTA fábrica (una subclase puede usar otra para correr en paralelo sin pisarse).</summary>
+    protected virtual string NombreBase => BaseDatos;
+    public string ConexionPropia => $"{Servidor}Database={NombreBase};";
+
     public VentasFalso Ventas { get; } = new();
 
     public async Task InitializeAsync()
@@ -38,7 +42,7 @@ public class PagosFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var script = await File.ReadAllTextAsync(RutaScript());
         await using var cn = new MySqlConnection(Servidor);
         await cn.OpenAsync();
-        await using var cmd = new MySqlCommand(script.Replace("db_cosmos_pagos", BaseDatos), cn);
+        await using var cmd = new MySqlCommand(script.Replace("db_cosmos_pagos", NombreBase), cn);
         await cmd.ExecuteNonQueryAsync();
     }
 
@@ -47,9 +51,9 @@ public class PagosFactory : WebApplicationFactory<Program>, IAsyncLifetime
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:Pagos", Conexion);
+        builder.UseSetting("ConnectionStrings:Pagos", ConexionPropia);
         builder.UseSetting("RabbitMq:Habilitado", "false");
-        builder.UseSetting("Pasarela:Activa", "Simulada");
+        builder.UseSetting("Pasarela:Proveedor", "Simulada");
         builder.UseSetting("Pasarela:CallbackUrl", "http://localhost/api/pasarela/callback");
         builder.ConfigureServices(s =>
         {

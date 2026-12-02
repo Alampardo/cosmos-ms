@@ -36,23 +36,30 @@ builder.Services.AddHttpClient<IVentasClient, VentasClient>(c =>
 
 // ---------- Pasarela: se elige por configuración; el resto depende solo de IPasarelaPago ----------
 builder.Services.Configure<PasarelaOptions>(builder.Configuration.GetSection(PasarelaOptions.Seccion));
-builder.Services.Configure<LibelulaOptions>(builder.Configuration.GetSection(LibelulaOptions.Seccion));
-var pasarelaActiva = builder.Configuration[$"{PasarelaOptions.Seccion}:Activa"] ?? "Simulada";
+// La appkey de Libélula se lee SOLO de la variable de entorno LIBELULA_APPKEY: no está en ningún appsettings.
+var libelulaAppKey = builder.Configuration[LibelulaOptions.VariableAppKey]?.Trim() ?? ""; // un espacio pegado al copiarla la invalidaría
+builder.Services.Configure<LibelulaOptions>(o =>
+{
+    builder.Configuration.GetSection(LibelulaOptions.Seccion).Bind(o);
+    o.AppKey = libelulaAppKey;
+});
+var pasarelaActiva = builder.Configuration[$"{PasarelaOptions.Seccion}:Proveedor"] ?? "Simulada";
 builder.Services.AddScoped<PasarelaSimulada>();
 builder.Services.AddHttpClient<PasarelaLibelula>(c =>
 {
-    c.BaseAddress = new Uri(builder.Configuration[$"{LibelulaOptions.Seccion}:BaseUrl"] ?? "https://api.libelula.bo/");
+    var url = builder.Configuration[$"{LibelulaOptions.Seccion}:BaseUrl"] is { Length: > 0 } u ? u : new LibelulaOptions().BaseUrl;
+    c.BaseAddress = new Uri(url.EndsWith('/') ? url : url + "/"); // las rutas son relativas: "rest/deuda/..."
     c.Timeout = TimeSpan.FromSeconds(20);
 });
 builder.Services.AddScoped<IPasarelaPago>(sp => pasarelaActiva.ToLowerInvariant() switch
 {
     "simulada" => sp.GetRequiredService<PasarelaSimulada>(),
     "libelula" => sp.GetRequiredService<PasarelaLibelula>(),
-    _ => throw new InvalidOperationException($"Pasarela:Activa desconocida: {pasarelaActiva} (Simulada | Libelula).")
+    _ => throw new InvalidOperationException($"Pasarela:Proveedor desconocido: {pasarelaActiva} (Simulada | Libelula).")
 });
 if (pasarelaActiva.Equals("Libelula", StringComparison.OrdinalIgnoreCase) &&
-    string.IsNullOrWhiteSpace(builder.Configuration[$"{LibelulaOptions.Seccion}:AppKey"]))
-    throw new InvalidOperationException("Pasarela Libélula activa sin Pasarela:Libelula:AppKey.");
+    string.IsNullOrWhiteSpace(libelulaAppKey))
+    throw new InvalidOperationException($"Pasarela Libélula activa sin la variable de entorno {LibelulaOptions.VariableAppKey}.");
 builder.Services.AddHttpClient(PasarelaSimuladaController.ClienteAvisos, c => c.Timeout = TimeSpan.FromSeconds(10));
 
 // ---------- Capas ----------
@@ -121,6 +128,13 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 var app = builder.Build();
+
+// Libélula llama al callback desde internet: una dirección local o interna nunca le llegaría.
+if (pasarelaActiva.Equals("Libelula", StringComparison.OrdinalIgnoreCase) &&
+    Uri.TryCreate(app.Configuration[$"{PasarelaOptions.Seccion}:CallbackUrl"], UriKind.Absolute, out var callback) &&
+    (callback.IsLoopback || !callback.Host.Contains('.') || System.Net.IPAddress.TryParse(callback.Host, out _)))
+    app.Logger.LogWarning("Pasarela Libélula con callback {Callback}: no es una URL pública, Libélula no podrá avisar los pagos " +
+                          "(se acreditarán igual cuando el frontend consulte el estado). Configure PASARELA_CALLBACK_URL.", callback);
 
 app.UseMiddleware<ErrorHandlingMiddleware>();
 

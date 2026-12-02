@@ -169,6 +169,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   &:focus { outline: 0; border-color: var(--c-primario); box-shadow: 0 0 0 3px var(--c-primario-suave); }
   &.ng-invalid.ng-touched { border-color: var(--c-peligro); }
   &:disabled { background: var(--c-superficie-2); color: var(--c-texto-3); }
+  &[readonly] { background: var(--c-superficie-2); cursor: default; }
 }
 .campo textarea { min-height: 80px; resize: vertical; }
 .campo__ayuda { color: var(--c-texto-3); font-size: .82rem; }

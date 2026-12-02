@@ -7,6 +7,8 @@ import { finalize, forkJoin } from 'rxjs';
 import { mensajeDeError } from '../../core/http/api';
 import { Ciudad, Ruta } from '../../core/models/catalogo';
 import { Pagina, Viaje } from '../../core/models/ventas';
+import { AuthService } from '../../core/auth/auth.service';
+import { Permiso } from '../../core/permisos';
 import { CiudadesService, RutasService } from '../../core/services/catalogo.services';
 import { ViajesService } from '../../core/services/ventas.services';
 import { IconoComponent } from '../../shared/icono.component';
@@ -78,7 +80,13 @@ export const duracionTexto = (min: number): string => `${Math.floor(min / 60)} h
               </div>
             </article>
           } @empty {
-            <div class="tarjeta vacio">No hay viajes programados para esa búsqueda. Pruebe con otra fecha.</div>
+            <div class="tarjeta vacio">
+              No hay viajes programados para esa búsqueda. Pruebe con otra fecha.
+              @if (puedeProgramar) {
+                <p class="texto-3">Una ruta con horario y tarifa se vende recién cuando se programa un viaje (bus y fecha).
+                  <a routerLink="/operacion/viajes/nuevo">Programar un viaje</a></p>
+              }
+            </div>
           }
           @if (r.total > 0) {
             <div class="tarjeta"><app-paginador-servidor [pagina]="r.pagina" [tamano]="r.tamano" [total]="r.total" [paginas]="r.paginas"
@@ -135,6 +143,7 @@ export class BuscarViajeComponent {
     const ids = new Set(this.rutas().filter(r => o === null || r.idCiudadOrigen === o).map(r => r.idCiudadDestino));
     return this.ciudades().filter(c => ids.has(c.idCiudad));
   });
+  protected readonly puedeProgramar = inject(AuthService).tiene(Permiso.ViajesProgramar);
   protected readonly resultado = signal<Pagina<Viaje> | null>(null);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);

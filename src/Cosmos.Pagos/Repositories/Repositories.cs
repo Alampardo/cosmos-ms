@@ -28,6 +28,9 @@ public class PagoRepository(PagosDbContext db) : IPagoRepository
     public Task<Pago?> BuscarPorIdentificadorAsync(string identificador) =>
         db.Pagos.AsNoTracking().FirstOrDefaultAsync(p => p.Identificador == identificador);
 
+    public Task<Pago?> BuscarPorTransaccionAsync(string idTransaccion) =>
+        db.Pagos.AsNoTracking().FirstOrDefaultAsync(p => p.IdTransaccion == idTransaccion);
+
     public Task<Pago?> ObtenerActivoPorReservaAsync(int idReserva) => db.Pagos.AsNoTracking()
         .FirstOrDefaultAsync(p => p.IdReserva == idReserva &&
                                   (p.Estado == EstadoPago.PENDIENTE || p.Estado == EstadoPago.CONFIRMADO));

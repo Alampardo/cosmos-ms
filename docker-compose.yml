@@ -148,10 +148,14 @@ services:
       ConnectionStrings__Pagos: Server=mariadb;Port=3306;Database=db_cosmos_pagos;User=cosmos_pagos;Password=${DB_CLAVE_PAGOS}
       Servicios__Ventas: http://ventas:8080/
       RabbitMq__Uri: amqp://${RABBITMQ_USUARIO}:${RABBITMQ_CLAVE}@rabbitmq:5672/
-      Pasarela__Activa: ${PASARELA_ACTIVA:-Simulada}
-      Pasarela__Libelula__AppKey: ${LIBELULA_APPKEY:-}
-      # El aviso de pago lo hace Pagos DESDE la red interna: va al gateway por su nombre.
-      Pasarela__CallbackUrl: http://gateway:8080/api/pasarela/callback
+      # Simulada (por defecto: sin internet ni credenciales) | Libelula.
+      Pasarela__Proveedor: ${PASARELA_PROVEEDOR:-Simulada}
+      # La appkey de Libélula se toma del entorno (.env, que no se versiona); nunca se escribe aquí.
+      LIBELULA_APPKEY: ${LIBELULA_APPKEY:-}
+      Pasarela__Libelula__BaseUrl: ${LIBELULA_URL_BASE:-http://www.todotix.com:10888/}
+      # Adónde avisa la pasarela. La simulada avisa desde la red interna (gateway por su nombre);
+      # Libélula llama desde internet: con ella, PASARELA_CALLBACK_URL debe ser una URL PÚBLICA.
+      Pasarela__CallbackUrl: ${PASARELA_CALLBACK_URL:-http://gateway:8080/api/pasarela/callback}
       # El enlace del simulador y el contenido del QR los abre el NAVEGADOR: dirección pública.
       Pasarela__UrlPublicaSimulada: ${COSMOS_URL_PUBLICA_GATEWAY:-http://localhost:5000}
       Pasarela__UrlRetorno: ${COSMOS_URL_PUBLICA_FRONTEND:-http://localhost:8080}/consultas/mis-boletos

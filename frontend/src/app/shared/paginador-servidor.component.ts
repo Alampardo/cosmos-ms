@@ -15,8 +15,8 @@ import { IconoComponent } from './icono.component';
       </span>
       <label class="paginador__tamano">
         Por página
-        <select [value]="tamano()" (change)="cambioTamano.emit(+$any($event.target).value)">
-          @for (t of [5, 10, 20, 50]; track t) { <option [value]="t">{{ t }}</option> }
+        <select (change)="cambioTamano.emit(+$any($event.target).value)">
+          @for (t of [5, 10, 20, 50]; track t) { <option [value]="t" [selected]="t === tamano()">{{ t }}</option> }
         </select>
       </label>
       <div class="paginador__botones">

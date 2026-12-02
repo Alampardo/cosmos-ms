@@ -11,7 +11,7 @@ namespace Cosmos.Pagos.Controllers;
 /// <summary>
 /// Pantalla de la PASARELA SIMULADA (hace las veces del sitio externo de pago). Permite marcar el
 /// cobro como pagado (opcionalmente por otro monto) o rechazado y, como Libélula, avisa al
-/// callback_url con ?transaction_id=...&amp;identificador=.... Solo existe con Pasarela:Activa = Simulada.
+/// callback_url con ?transaction_id=...&amp;identificador=.... Solo existe con Pasarela:Proveedor = Simulada.
 /// </summary>
 [ApiController]
 [Route("pasarela-simulada")]
@@ -65,7 +65,7 @@ public class PasarelaSimuladaController(
         return Pagina(t, aviso);
     }
 
-    private bool Activa => opciones.Value.Activa.Equals("Simulada", StringComparison.OrdinalIgnoreCase);
+    private bool Activa => opciones.Value.EsSimulada;
 
     private ContentResult Pagina(TransaccionSimulada t, string? aviso)
     {

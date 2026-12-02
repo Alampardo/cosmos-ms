@@ -40,7 +40,7 @@ public class PasarelaSimulada(PagosDbContext db, IOptions<PasarelaOptions> opcio
         return new CobroGenerado(tx.IdTransaccion, url, GenerarQr(url, s.Identificador, s.Monto, s.Moneda), CodigoRecaudacion: null);
     }
 
-    public async Task<EstadoCobro> VerificarAsync(string identificador, string? idTransaccion, CancellationToken ct = default)
+    public async Task<EstadoCobro> VerificarAsync(string identificador, string? idTransaccion, DateTime registrado, CancellationToken ct = default)
     {
         var tx = await db.TransaccionesSimuladas.AsNoTracking().FirstOrDefaultAsync(t => t.Identificador == identificador, ct);
         if (tx is null) return new EstadoCobro(EstadoTransaccion.Pendiente, null, null, "Transacción desconocida para la pasarela.");

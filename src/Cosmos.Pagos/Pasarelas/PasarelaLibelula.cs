@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,9 +8,16 @@ using Microsoft.Extensions.Options;
 namespace Cosmos.Pagos.Pasarelas;
 
 /// <summary>
-/// Integración con Libélula (https://api.libelula.bo). Estructura lista pero INACTIVA: se activa con
-/// Pasarela:Activa = "Libelula" y Pasarela:Libelula:AppKey. Libélula avisa al callback_url con
-/// ?transaction_id=...&amp;identificador=...; ese aviso solo dispara <see cref="VerificarAsync"/>.
+/// Pasarela real Libélula, según su guía de integración (v2.7). Se activa con Pasarela:Proveedor = "Libelula"
+/// y la variable de entorno LIBELULA_APPKEY.
+/// <list type="bullet">
+/// <item>REGISTRAR DEUDA (POST rest/deuda/registrar) devuelve url_pasarela_pagos, id_transaccion y
+/// qr_simple_url (más codigo_recaudacion si el comercio lo tiene).</item>
+/// <item>PAGO EXITOSO: Libélula hace un GET al callback_url agregando ?transaction_id=... Como no manda
+/// el identificador, se lo incluye en el propio callback_url al registrar la deuda (la guía lo muestra así).</item>
+/// <item>El aviso NO se cree: <see cref="VerificarAsync"/> consulta CONSULTAR PAGOS (POST
+/// rest/deuda/consultar_pagos, por rango de fechas) y busca el pago con ese identificador e id_transaccion.</item>
+/// </list>
 /// </summary>
 public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opciones, ILogger<PasarelaLibelula> logger) : IPasarelaPago
 {
@@ -20,7 +28,7 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
         Converters = { new BoolFlexible() }
     };
 
-    /// <summary>Acepta true/false, 0/1 y "0"/"1"/"true" (las APIs no siempre usan booleanos JSON).</summary>
+    /// <summary>Acepta true/false, 0/1 y "0"/"1"/"true": Libélula responde "error": 0 en unos servicios y false en otros.</summary>
     private sealed class BoolFlexible : JsonConverter<bool>
     {
         public override bool Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o) => r.TokenType switch
@@ -34,6 +42,9 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
         public override void Write(Utf8JsonWriter w, bool v, JsonSerializerOptions o) => w.WriteBooleanValue(v);
     }
 
+    /// <summary>Formato de fechas de Libélula: "yyyy-MM-dd HH:mm:ss" (hora de Bolivia).</summary>
+    private const string FormatoFecha = "yyyy-MM-dd HH:mm:ss";
+
     public string Nombre => "LIBELULA";
 
     public async Task<CobroGenerado> GenerarCobroAsync(SolicitudCobro s, CancellationToken ct = default)
@@ -42,7 +53,7 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
         {
             AppKey = opciones.Value.AppKey,
             Identificador = s.Identificador,
-            CallbackUrl = s.CallbackUrl,
+            CallbackUrl = ConParametro(s.CallbackUrl, "identificador", s.Identificador),
             UrlRetorno = s.UrlRetorno,
             Descripcion = s.Descripcion,
             Moneda = s.Moneda,
@@ -63,26 +74,45 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
         if (resp.Error || string.IsNullOrEmpty(resp.IdTransaccion))
             throw new ServicioExternoException($"Libélula no registró la deuda: {resp.Mensaje ?? "sin detalle"}.");
 
+        logger.LogInformation("Deuda {Identificador} registrada en Libélula: transacción {IdTransaccion}", s.Identificador, resp.IdTransaccion);
         return new CobroGenerado(resp.IdTransaccion, resp.UrlPasarelaPagos ?? "", resp.QrSimpleUrl ?? "", resp.CodigoRecaudacion);
     }
 
-    public async Task<EstadoCobro> VerificarAsync(string identificador, string? idTransaccion, CancellationToken ct = default)
+    public async Task<EstadoCobro> VerificarAsync(string identificador, string? idTransaccion, DateTime registrado, CancellationToken ct = default)
     {
-        var resp = await Enviar<ConsultarDeudaResponse>(opciones.Value.RutaConsultar,
-            new ConsultarDeudaRequest { AppKey = opciones.Value.AppKey, Identificador = identificador }, ct);
+        // Rango amplio (un día antes del registro hasta mañana): un pago tardío también debe encontrarse.
+        var resp = await Enviar<ConsultarPagosResponse>(opciones.Value.RutaConsultar, new ConsultarPagosRequest
+        {
+            AppKey = opciones.Value.AppKey,
+            FechaInicial = registrado.AddDays(-1).ToString(FormatoFecha, CultureInfo.InvariantCulture),
+            FechaFinal = DateTime.Now.AddDays(1).ToString(FormatoFecha, CultureInfo.InvariantCulture)
+        }, ct);
         if (resp.Error)
-            throw new ServicioExternoException($"Libélula no informó el estado de la deuda: {resp.Mensaje ?? "sin detalle"}.");
+            throw new ServicioExternoException($"Libélula no informó los pagos: {resp.Mensaje ?? "sin detalle"}.");
 
-        var estado = resp.Pagado == true ? EstadoTransaccion.Pagada
-                   : resp.Estado?.ToUpperInvariant() is "RECHAZADO" or "ANULADO" ? EstadoTransaccion.Rechazada
-                   : EstadoTransaccion.Pendiente;
-        return new EstadoCobro(estado, resp.MontoPagado, resp.FechaPago, resp.Mensaje);
+        var deEsteIdentificador = (resp.Datos ?? []).Where(d => d.Identificador == identificador).ToList();
+        var pago = deEsteIdentificador.FirstOrDefault(d => idTransaccion is null || d.IdTransaccion == idTransaccion);
+        if (pago is null)
+        {
+            if (deEsteIdentificador.Count > 0)
+                logger.LogWarning("Libélula informa un pago de {Identificador} con otra transacción ({Otra}, se esperaba {IdTransaccion}): no se acredita.",
+                    identificador, deEsteIdentificador[0].IdTransaccion, idTransaccion);
+            return new EstadoCobro(EstadoTransaccion.Pendiente, null, null, null); // CONSULTAR PAGOS solo lista pagos efectivos
+        }
+
+        var fecha = DateTime.TryParseExact(pago.FechaPago, FormatoFecha, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)
+            ? f : (DateTime?)null;
+        return new EstadoCobro(EstadoTransaccion.Pagada, pago.MontoPagado, fecha, pago.FormaPago);
     }
+
+    /// <summary>Agrega ?nombre=valor (o &amp;nombre=valor) a una URL.</summary>
+    public static string ConParametro(string url, string nombre, string valor) =>
+        $"{url}{(url.Contains('?') ? '&' : '?')}{nombre}={Uri.EscapeDataString(valor)}";
 
     private async Task<T> Enviar<T>(string ruta, object cuerpo, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(opciones.Value.AppKey))
-            throw new ServicioExternoException("Pasarela Libélula sin credenciales (Pasarela:Libelula:AppKey).");
+            throw new ServicioExternoException($"Pasarela Libélula sin credenciales (variable de entorno {LibelulaOptions.VariableAppKey}).");
         HttpResponseMessage r;
         try
         {
@@ -90,6 +120,7 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
+            logger.LogWarning(ex, "No se pudo conectar con Libélula en {Ruta}", ruta);
             throw new ServicioExternoException("Libélula no está disponible en este momento.");
         }
         using (r)
@@ -99,7 +130,15 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
                 logger.LogWarning("Libélula respondió {Status} en {Ruta}", (int)r.StatusCode, ruta);
                 throw new ServicioExternoException($"Libélula respondió {(int)r.StatusCode}.");
             }
-            return (await r.Content.ReadFromJsonAsync<T>(Json, ct))!;
+            try
+            {
+                return (await r.Content.ReadFromJsonAsync<T>(Json, ct))!;
+            }
+            catch (JsonException)
+            {
+                logger.LogWarning("Libélula respondió algo que no es el JSON esperado en {Ruta}", ruta);
+                throw new ServicioExternoException("Libélula respondió en un formato inesperado.");
+            }
         }
     }
 
@@ -138,20 +177,28 @@ public class PasarelaLibelula(HttpClient http, IOptions<LibelulaOptions> opcione
         [JsonPropertyName("qr_simple_url")] public string? QrSimpleUrl { get; set; }
     }
 
-    public class ConsultarDeudaRequest
+    public class ConsultarPagosRequest
     {
         [JsonPropertyName("appkey")] public string AppKey { get; set; } = "";
-        [JsonPropertyName("identificador")] public string Identificador { get; set; } = "";
+        [JsonPropertyName("fecha_inicial")] public string FechaInicial { get; set; } = "";
+        [JsonPropertyName("fecha_final")] public string FechaFinal { get; set; } = "";
     }
 
-    /// <summary>Campos supuestos: confirmar con la documentación de Libélula (ver LibelulaOptions.RutaConsultar).</summary>
-    public class ConsultarDeudaResponse
+    public class ConsultarPagosResponse
     {
         [JsonPropertyName("error")] public bool Error { get; set; }
         [JsonPropertyName("mensaje")] public string? Mensaje { get; set; }
-        [JsonPropertyName("pagado")] public bool? Pagado { get; set; }
-        [JsonPropertyName("estado")] public string? Estado { get; set; }
+        [JsonPropertyName("datos")] public List<PagoRecibido>? Datos { get; set; }
+    }
+
+    /// <summary>Un pago recibido (elemento de "datos" en CONSULTAR PAGOS).</summary>
+    public class PagoRecibido
+    {
+        [JsonPropertyName("identificador")] public string? Identificador { get; set; }
+        [JsonPropertyName("id_transaccion")] public string? IdTransaccion { get; set; }
         [JsonPropertyName("monto_pagado")] public decimal? MontoPagado { get; set; }
-        [JsonPropertyName("fecha_pago")] public DateTime? FechaPago { get; set; }
+        [JsonPropertyName("fecha_pago")] public string? FechaPago { get; set; }
+        [JsonPropertyName("forma_pago")] public string? FormaPago { get; set; }
+        [JsonPropertyName("codigo_recaudacion")] public string? CodigoRecaudacion { get; set; }
     }
 }
