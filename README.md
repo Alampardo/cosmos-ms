@@ -7,6 +7,7 @@ db/
   db_cosmos_catalogo.sql       ← esquema + datos de prueba (rutas, horarios, tarifas, buses)
   db_cosmos_ventas.sql         ← esquema (sin datos: los viajes se programan por la API)
   db_cosmos_pagos.sql          ← pagos, devoluciones, pasarela simulada y outbox
+  migraciones/                 ← cambios de esquema para bases YA creadas (ver "Migraciones")
 src/
   Cosmos.Gateway/              ← :5000  (Ocelot: única entrada para el frontend, valida el JWT)
   Cosmos.Seguridad/            ← :5001  (MySQL, emite JWT, BCrypt)
@@ -19,7 +20,8 @@ src/
   Cosmos.Mensajeria/           ← librería: contratos de eventos, RabbitMQ y outbox (Ventas, Pagos, Reportes)
 frontend/                      ← Angular 19 (:4200), habla SOLO con el gateway :5000
 tests/
-  Cosmos.Ventas.Tests/         ← concurrencia y eventos del SAGA, contra MySQL real
+  Cosmos.Seguridad.Tests/      ← bloqueo de cuentas por intentos fallidos, contra MySQL real
+  Cosmos.Ventas.Tests/         ← concurrencia, reprogramación y eventos del SAGA, contra MySQL real
   Cosmos.Pagos.Tests/          ← cobro, verificación, compensación y Libélula (con su API simulada)
   Cosmos.Reportes.Tests/       ← idempotencia y totales de los reportes, contra MongoDB real
 scripts/
@@ -31,6 +33,24 @@ docker-compose.yml, .env.example
 ```
 
 Se puede correr **con Docker** (todo con un comando) o **sin Docker** (para desarrollar, con XAMPP).
+
+## Migraciones
+
+Los scripts de `db/` crean cada base desde cero y ya traen todos los cambios. Si la base **ya existe** (con
+datos que se quieren conservar), aplicar en orden los archivos de `db/migraciones/`. Cada uno se puede
+ejecutar más de una vez:
+
+| Archivo | Cambio |
+|---|---|
+| `2026-12-02_bloqueo_cuentas_y_reprogramacion.sql` | `usuario.intentos_fallidos` y `bloqueado_hasta` (HU08); en `boleto`, el estado REPROGRAMADO y los datos de la reprogramación (HU32) |
+
+```powershell
+# Docker (como root: los usuarios de los servicios no pueden cambiar el esquema)
+Get-Content db\migraciones\2026-12-02_bloqueo_cuentas_y_reprogramacion.sql -Raw |
+  docker compose exec -T mariadb mariadb -uroot -p"<MARIADB_ROOT_PASSWORD>"
+# XAMPP
+C:\xampp\mysql\bin\mysql.exe -uroot < db\migraciones\2026-12-02_bloqueo_cuentas_y_reprogramacion.sql
+```
 
 ## Con Docker
 
@@ -274,7 +294,8 @@ Dos partes: la administración (catálogo y seguridad) y el flujo completo de ve
   Los listados tienen búsqueda (sin distinguir tildes) y paginación del lado del cliente, porque los
   endpoints devuelven la colección completa. Los formularios validan antes de enviar.
 - **Reportes** (`/reportes`, permiso REPORTES_VER, sección Operación).
-  - Tres pestañas: ventas por sucursal y vendedor, ocupación por ruta e ingresos por período.
+  - Cuatro pestañas: ventas por sucursal y vendedor, ocupación por ruta, ingresos por período y boletos
+    anulados y reprogramados.
   - Filtros desde / hasta, por defecto el mes en curso. El primero agrega una sucursal opcional (con
     sugerencias) y el tercero la agrupación por día, semana o mes.
   - Tabla con fila de **Total**, y **Exportar CSV** con las mismas columnas que se ven en pantalla.
@@ -401,11 +422,23 @@ nunca habla directamente con los microservicios.
 | GET | /api/usuarios/{id}/accesos | SEGURIDAD_GESTIONAR (estado de cada permiso de sus roles) |
 | POST | /api/usuarios/{id}/accesos/revocar | SEGURIDAD_GESTIONAR, body `{idRol, idPermiso}` |
 | POST | /api/usuarios/{id}/accesos/conceder | SEGURIDAD_GESTIONAR, body `{idRol, idPermiso}` |
+| POST | /api/usuarios/{id}/desbloquear | SEGURIDAD_GESTIONAR (quita el bloqueo por intentos fallidos) |
 | GET/POST | /api/roles | SEGURIDAD_GESTIONAR |
 | GET/PUT/DELETE | /api/roles/{id} | SEGURIDAD_GESTIONAR |
 | PUT | /api/roles/{id}/permisos | SEGURIDAD_GESTIONAR (reemplaza permisos) |
 | GET/POST | /api/permisos | SEGURIDAD_GESTIONAR |
 | GET/PUT/DELETE | /api/permisos/{id} | SEGURIDAD_GESTIONAR |
+
+## Bloqueo por intentos fallidos (HU08)
+
+- Tras **3 intentos fallidos seguidos** la cuenta queda bloqueada **15 minutos**
+  (`BloqueoCuenta:IntentosMaximos` y `BloqueoCuenta:MinutosBloqueo`). El tercer intento y cualquier
+  inicio de sesión durante el bloqueo, incluso con la clave correcta, responden **423** con la hora en
+  que vence.
+- Un inicio de sesión correcto reinicia el contador. Un usuario inexistente recibe el mismo 401 que una
+  clave incorrecta (no revela qué usuarios existen).
+- El listado de usuarios trae `bloqueadoHasta`; la pantalla de usuarios muestra "Bloqueado hasta HH:mm"
+  y el botón para desbloquear (`POST /api/usuarios/{id}/desbloquear`).
 
 ## Roles iniciales (uno por actor)
 
@@ -532,6 +565,7 @@ Flota Cosmos: reemplácelos antes de la presentación.
 | GET | /api/ventas/{id} | quien vendió, o VENTAS_VER. Cada boleto trae su **QR** (código de verificación) |
 | POST | /api/ventas/{id}/anular `{motivo, idBoletos?}` | VENTAS_ANULAR. El **motivo** es obligatorio y queda en cada boleto (sin idBoletos: todos los vigentes) |
 | GET | /api/boletos?estado=&proximos=&pagina=&tamano= | historial de boletos de las compras del usuario. **Paginado en la base** |
+| POST | /api/boletos/{id}/reprogramar `{idViaje, numeroAsiento, motivo}` | VENTAS_ANULAR. Traslada el boleto a otro viaje (ver *Reprogramación*) |
 
 Permisos (los emite Cosmos.Seguridad): `VIAJES_PROGRAMAR` programar viajes, `VENTAS_CREAR`
 vender boletos, `VENTAS_VER` ver ventas y reservas ajenas, `VENTAS_ANULAR` anular boletos y
@@ -556,6 +590,20 @@ se publica `venta.boletos-anulados`:
 - `viaje.programado`, al programar un viaje, con su capacidad;
 - `venta.boletos-emitidos`, al emitir una venta (en efectivo o por pago), con el canal, el vendedor, la
   sucursal, el cliente, el viaje y cada boleto.
+
+**Reprogramación (HU32):** traslada un boleto VIGENTE a otro viaje **de la misma ruta y del mismo tipo de
+servicio** (así el precio no cambia: no hay cobro ni devolución y Pagos no interviene).
+- Ambos viajes deben estar PROGRAMADOS y sin salir; el asiento nuevo, LIBRE; el pasajero no puede tener
+  ya un boleto vigente en el viaje nuevo. Exige motivo (5 a 200 caracteres).
+- El boleto original pasa a **REPROGRAMADO** (fecha, usuario y motivo), sale del índice único y libera su
+  asiento. Se emite un boleto **nuevo** en la misma venta, con nuevo código y QR, que apunta al original
+  (`id_boleto_origen`).
+- Bloquea la venta y luego los dos asientos en una sola consulta ordenada por id, como la anulación.
+  `uq_boleto_origen` impide reprogramar dos veces el mismo boleto, aunque lleguen dos pedidos a la vez.
+- Se anula el boleto nuevo, no el reprogramado (409). En la misma transacción se publica
+  `venta.boleto-reprogramado` para Reportes.
+- En el detalle de la venta (`/consultas/ventas/{id}`), con VENTAS_ANULAR: elegir boleto, fecha, viaje
+  (solo los de la misma ruta y tipo) y asiento libre.
 
 ## Relación con Catálogo
 
@@ -978,6 +1026,7 @@ servicios** ni los llama por HTTP: todo lo que sabe le llegó por RabbitMQ. Para
 | GET | /api/reportes/ventas-por-vendedor | `desde`, `hasta` (obligatorios, `yyyy-MM-dd`), `sucursal` (opcional) |
 | GET | /api/reportes/ocupacion-por-ruta | `desde`, `hasta` |
 | GET | /api/reportes/ingresos | `desde`, `hasta`, `agrupacion` = `dia` (por defecto) \| `semana` \| `mes` |
+| GET | /api/reportes/anulados-reprogramados | `desde`, `hasta` |
 
 - Todos exigen el permiso **REPORTES_VER**, que ya existía en Seguridad y lo tiene ADMIN; se puede
   asignar a otro rol desde la pantalla de roles.
@@ -987,7 +1036,7 @@ servicios** ni los llama por HTTP: todo lo que sabe le llegó por RabbitMQ. Para
 - Si MongoDB no responde: 503 "La base de reportes no está disponible en este momento."
 - Cada respuesta trae `rango`, `filas` y `totales` (la suma de las filas).
 
-## Los tres reportes
+## Los cuatro reportes
 
 **1. Ventas por sucursal y vendedor.**
 - Toma los boletos **vendidos** en el rango (por fecha de venta) y los agrupa por sucursal y vendedor.
@@ -1010,6 +1059,17 @@ servicios** ni los llama por HTTP: todo lo que sabe le llegó por RabbitMQ. Para
 - Aparte van los **pagos acreditados** por la pasarela en el período. Pueden superar lo vendido en
   línea, porque incluyen los pagos tardíos que después se devolvieron (compensación del SAGA).
 
+**4. Anulados y reprogramados (HU44).**
+- Cada boleto anulado o reprogramado en el rango (por la fecha de la operación): código, ruta, salida,
+  asiento, cliente, vendedor, precio, **motivo**, **responsable** y, en un reprogramado, el boleto nuevo.
+- Totales: cantidad y monto anulado, y cantidad de reprogramados. Un reprogramado no descuenta dinero.
+- Las anulaciones anteriores al 2 de diciembre de 2026 no tienen responsable (el evento no lo guardaba
+  en el modelo de lectura); aparecen con "—".
+
+**Boletos reprogramados en los demás reportes.** El boleto nuevo copia la fecha de venta, el canal, el
+vendedor y el precio del original, y el original deja de contarse como venta: la venta se cuenta **una
+sola vez**. La ocupación pasa al viaje nuevo.
+
 ## Eventos y modelo de lectura
 
 Reportes se suscribe con su propia cola durable `reportes.eventos` (y su `reportes.eventos.dlq`):
@@ -1018,8 +1078,9 @@ Reportes se suscribe con su propia cola durable `reportes.eventos` (y su `report
 |---|---|---|
 | `viaje.programado` (nuevo) | Ventas, al programar | Guarda el viaje con ruta, salida, servicio, bus y **capacidad** |
 | `venta.boletos-emitidos` (nuevo) | Ventas, al emitir (efectivo o pago) | Inserta un documento por boleto, desnormalizado |
-| `venta.boletos-anulados` | Ventas, al anular (ahora **toda** venta) | Marca los boletos ANULADO con fecha y motivo |
+| `venta.boletos-anulados` | Ventas, al anular (ahora **toda** venta) | Marca los boletos ANULADO con fecha, motivo y responsable |
 | `pago.confirmado` | Pagos | Guarda el pago con monto y fecha de acreditación |
+| `venta.boleto-reprogramado` | Ventas, al reprogramar | Marca el original REPROGRAMADO e inserta el boleto nuevo en el otro viaje |
 
 Colecciones de la base `cosmos_reportes`, **desnormalizadas** para que cada reporte sea una sola lectura,
 sin "joins":

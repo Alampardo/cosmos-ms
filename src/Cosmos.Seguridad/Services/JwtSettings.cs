@@ -11,6 +11,16 @@ public class JwtSettings
     public int ExpiraMinutos { get; set; } = 120;
 }
 
+/// <summary>Bloqueo de cuentas por intentos fallidos de inicio de sesión (sección "BloqueoCuenta").</summary>
+public class BloqueoCuentaSettings
+{
+    public const string Seccion = "BloqueoCuenta";
+
+    /// <summary>Intentos fallidos seguidos que bloquean la cuenta.</summary>
+    public int IntentosMaximos { get; set; } = 3;
+    public int MinutosBloqueo { get; set; } = 15;
+}
+
 /// <summary>Códigos de permiso que este servicio usa directamente.</summary>
 public static class PermisosSistema
 {

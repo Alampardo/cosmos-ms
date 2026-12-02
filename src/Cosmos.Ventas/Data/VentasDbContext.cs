@@ -168,6 +168,10 @@ public class VentasDbContext(DbContextOptions<VentasDbContext> options) : DbCont
             e.Property(x => x.FechaAnulacion).HasColumnName("fecha_anulacion");
             e.Property(x => x.IdUsuarioAnulo).HasColumnName("id_usuario_anulo");
             e.Property(x => x.MotivoAnulacion).HasColumnName("motivo_anulacion");
+            e.Property(x => x.FechaReprogramacion).HasColumnName("fecha_reprogramacion");
+            e.Property(x => x.IdUsuarioReprogramo).HasColumnName("id_usuario_reprogramo");
+            e.Property(x => x.MotivoReprogramacion).HasColumnName("motivo_reprogramacion");
+            e.Property(x => x.IdBoletoOrigen).HasColumnName("id_boleto_origen");
             // numero_vigente es una columna generada por el motor: EF no la escribe.
             e.HasOne(x => x.Venta).WithMany(v => v.Boletos).HasForeignKey(x => x.IdVenta);
             e.HasOne(x => x.Pasajero).WithMany().HasForeignKey(x => x.IdPasajero);

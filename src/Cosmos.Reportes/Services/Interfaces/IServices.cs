@@ -13,6 +13,7 @@ public interface IProyeccionService
     Task AplicarBoletosEmitidosAsync(BoletosEmitidosEvento e, Sobre sobre);
     Task AplicarBoletosAnuladosAsync(BoletosAnuladosEvento e, Sobre sobre);
     Task AplicarPagoConfirmadoAsync(PagoConfirmadoEvento e, Sobre sobre);
+    Task AplicarBoletoReprogramadoAsync(BoletoReprogramadoEvento e, Sobre sobre);
 }
 
 /// <summary>Lado de CONSULTA: reportes parametrizados por rango de fechas.</summary>
@@ -21,4 +22,5 @@ public interface IReporteService
     Task<VentasPorVendedorDto> VentasPorVendedorAsync(DateOnly desde, DateOnly hasta, string? sucursal);
     Task<OcupacionPorRutaDto> OcupacionPorRutaAsync(DateOnly desde, DateOnly hasta);
     Task<IngresosPorPeriodoDto> IngresosPorPeriodoAsync(DateOnly desde, DateOnly hasta, string agrupacion);
+    Task<AnuladosReprogramadosDto> AnuladosReprogramadosAsync(DateOnly desde, DateOnly hasta);
 }

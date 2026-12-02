@@ -32,6 +32,8 @@ public class SeguridadDbContext(DbContextOptions<SeguridadDbContext> options) : 
             e.Property(x => x.Activo).HasColumnName("activo");
             e.Property(x => x.FechaCreacion).HasColumnName("fecha_creacion");
             e.Property(x => x.UltimoAcceso).HasColumnName("ultimo_acceso");
+            e.Property(x => x.IntentosFallidos).HasColumnName("intentos_fallidos");
+            e.Property(x => x.BloqueadoHasta).HasColumnName("bloqueado_hasta");
             e.HasIndex(x => x.Email).IsUnique();
             e.HasIndex(x => x.Username).IsUnique();
             e.HasIndex(x => x.Ci).IsUnique();

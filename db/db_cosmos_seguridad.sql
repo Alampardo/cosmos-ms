@@ -37,6 +37,9 @@ CREATE TABLE usuario (
     activo           TINYINT(1)    NOT NULL DEFAULT 1,
     fecha_creacion   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     ultimo_acceso    DATETIME      NULL,
+    -- Bloqueo por intentos fallidos (HU08): tras N fallos seguidos la cuenta queda bloqueada hasta bloqueado_hasta.
+    intentos_fallidos INT          NOT NULL DEFAULT 0,
+    bloqueado_hasta  DATETIME      NULL,
     CONSTRAINT uq_usuario_email    UNIQUE (email),
     CONSTRAINT uq_usuario_username UNIQUE (username),
     CONSTRAINT uq_usuario_ci       UNIQUE (ci)

@@ -70,6 +70,10 @@ public interface IVentaRepository
     /// <summary>SELECT ... FOR UPDATE de la venta. Al anular se bloquea la venta ANTES que sus asientos.</summary>
     Task<Venta?> BloquearAsync(int id);
     Task<List<Boleto>> ObtenerBoletosAsync(int idVenta);
+    Task<int?> ObtenerIdVentaDeBoletoAsync(int idBoleto);
+    /// <summary>Boleto para modificarlo dentro de una transacción (los asientos se bloquean aparte).</summary>
+    Task<Boleto?> ObtenerBoletoAsync(int idBoleto);
+    Task<bool> PasajeroTieneBoletoVigenteAsync(int idViaje, int idPasajero);
     /// <summary>Ventas (todas, o de un usuario) con filtros, paginadas en la base.</summary>
     Task<PaginaDto<VentaResumenDto>> ListarAsync(int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion pagina);
     /// <summary>Boletos de las ventas hechas por el usuario, paginados en la base.</summary>

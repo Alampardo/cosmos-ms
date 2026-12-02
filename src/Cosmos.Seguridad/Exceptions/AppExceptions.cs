@@ -10,3 +10,5 @@ public class NotFoundException(string message) : AppException(message, StatusCod
 public class ConflictException(string message) : AppException(message, StatusCodes.Status409Conflict);
 public class BadRequestException(string message) : AppException(message, StatusCodes.Status400BadRequest);
 public class UnauthorizedException(string message) : AppException(message, StatusCodes.Status401Unauthorized);
+/// <summary>423: la cuenta está bloqueada por intentos fallidos.</summary>
+public class CuentaBloqueadaException(string message) : AppException(message, StatusCodes.Status423Locked);

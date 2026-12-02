@@ -9,23 +9,26 @@ import { Boleto, Venta } from '../../core/models/ventas';
   template: `
     @let v = venta();
     @let b = boleto();
-    <article class="boleto" [class.boleto--anulado]="b.estado === 'ANULADO'">
+    @let vj = b.viaje ?? v.viaje;
+    <article class="boleto" [class.boleto--anulado]="b.estado !== 'VIGENTE'">
       <div class="boleto__cuerpo">
-        <header><span class="marca">FLOTA COSMOS</span><span class="servicio">{{ v.viaje.tipoServicio }}</span></header>
+        <header><span class="marca">FLOTA COSMOS</span><span class="servicio">{{ vj.tipoServicio }}</span></header>
         <div class="ruta">
-          <div><small>Origen</small><strong>{{ v.viaje.origen }}</strong></div>
+          <div><small>Origen</small><strong>{{ vj.origen }}</strong></div>
           <span aria-hidden="true">→</span>
-          <div><small>Destino</small><strong>{{ v.viaje.destino }}</strong></div>
+          <div><small>Destino</small><strong>{{ vj.destino }}</strong></div>
         </div>
         <div class="datos">
-          <div><small>Salida</small><b>{{ v.viaje.fechaHoraSalida | date: 'dd/MM/yyyy HH:mm' }}</b></div>
+          <div><small>Salida</small><b>{{ vj.fechaHoraSalida | date: 'dd/MM/yyyy HH:mm' }}</b></div>
           <div><small>Asiento</small><b class="asiento">{{ b.numeroAsiento }}</b></div>
           <div><small>Ubicación</small><b>{{ b.ubicacion === 'VENTANA' ? 'Ventana' : 'Pasillo' }} · piso {{ b.piso }}</b></div>
-          <div><small>Bus</small><b>{{ v.viaje.busNumeroInterno }}</b></div>
+          <div><small>Bus</small><b>{{ vj.busNumeroInterno }}</b></div>
           <div class="ancho"><small>Pasajero</small><b>{{ b.pasajero.nombres }} {{ b.pasajero.apellidos }} · {{ b.pasajero.documento }}</b></div>
           <div><small>Precio</small><b>{{ b.precio | currency: 'BOB' : 'Bs ' : '1.2-2' }}</b></div>
         </div>
         @if (b.estado === 'ANULADO') { <p class="anulado">ANULADO{{ b.motivoAnulacion ? ': ' + b.motivoAnulacion : '' }}</p> }
+        @if (b.estado === 'REPROGRAMADO') { <p class="anulado">REPROGRAMADO a otro viaje{{ b.motivoReprogramacion ? ': ' + b.motivoReprogramacion : '' }}</p> }
+        @if (b.idBoletoOrigen) { <p class="reprogramado">Reprogramado desde otro viaje</p> }
       </div>
       <div class="boleto__talon">
         <img [src]="b.qr" alt="QR del boleto {{ b.codigo }}" width="132" height="132" />
@@ -47,6 +50,7 @@ import { Boleto, Venta } from '../../core/models/ventas';
       img { image-rendering: pixelated; } strong { font-size: .9rem; } }
     .boleto--anulado { opacity: .7; .boleto__cuerpo { border-left-color: var(--c-peligro); } }
     .anulado { margin: 0; color: var(--c-peligro); font-weight: 700; font-size: .85rem; }
+    .reprogramado { margin: 0; color: var(--c-texto-2); font-weight: 600; font-size: .8rem; }
     @media (max-width: 560px) {
       .boleto { grid-template-columns: 1fr; }
       .boleto__talon { border-left: 0; border-top: 2px dashed var(--c-borde-fuerte); }
@@ -63,6 +67,7 @@ export class BoletoComponent {
  * los datos que ya devolvió Ventas: no hace falta otra llamada ni una librería de PDF.
  */
 export async function descargarBoleto(venta: Venta, b: Boleto): Promise<void> {
+  const viaje = b.viaje ?? venta.viaje;
   const W = 960, H = 400, escala = 2;
   const canvas = document.createElement('canvas');
   canvas.width = W * escala; canvas.height = H * escala;
@@ -71,27 +76,28 @@ export async function descargarBoleto(venta: Venta, b: Boleto): Promise<void> {
 
   const fuente = (peso: number, px: number) => `${peso} ${px}px system-ui, "Segoe UI", Roboto, Arial, sans-serif`;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-  g.fillStyle = b.estado === 'ANULADO' ? '#c8364a' : '#3d3fbf'; g.fillRect(0, 0, 12, H);
+  g.fillStyle = b.estado !== 'VIGENTE' ? '#c8364a' : '#3d3fbf'; g.fillRect(0, 0, 12, H);
   g.fillStyle = '#f4f5fa'; g.fillRect(700, 0, W - 700, H);
   g.setLineDash([8, 8]); g.strokeStyle = '#c9cedd'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(700, 0); g.lineTo(700, H); g.stroke(); g.setLineDash([]);
 
   g.fillStyle = '#3d3fbf'; g.font = fuente(800, 18); g.fillText('FLOTA COSMOS', 40, 48);
-  g.fillStyle = '#5b6178'; g.font = fuente(700, 15); g.fillText(venta.viaje.tipoServicio, 560, 48);
-  g.fillStyle = '#1c2033'; g.font = fuente(700, 30); g.fillText(`${venta.viaje.origen}  →  ${venta.viaje.destino}`, 40, 105, 640);
+  g.fillStyle = '#5b6178'; g.font = fuente(700, 15); g.fillText(viaje.tipoServicio, 560, 48);
+  g.fillStyle = '#1c2033'; g.font = fuente(700, 30); g.fillText(`${viaje.origen}  →  ${viaje.destino}`, 40, 105, 640);
 
   const campo = (etq: string, valor: string, x: number, y: number, grande = false) => {
     g.fillStyle = '#8a90a6'; g.font = fuente(600, 12); g.fillText(etq.toUpperCase(), x, y);
     g.fillStyle = grande ? '#3d3fbf' : '#1c2033'; g.font = fuente(700, grande ? 34 : 18); g.fillText(valor, x, y + (grande ? 38 : 26), 620 - x + 40);
   };
-  campo('Salida', formatDate(venta.viaje.fechaHoraSalida, 'dd/MM/yyyy HH:mm', 'es-BO'), 40, 160);
+  campo('Salida', formatDate(viaje.fechaHoraSalida, 'dd/MM/yyyy HH:mm', 'es-BO'), 40, 160);
   campo('Asiento', String(b.numeroAsiento), 300, 160, true);
   campo('Ubicación', `${b.ubicacion === 'VENTANA' ? 'Ventana' : 'Pasillo'} · piso ${b.piso}`, 430, 160);
   campo('Pasajero', `${b.pasajero.nombres} ${b.pasajero.apellidos} · ${b.pasajero.documento}`, 40, 240);
-  campo('Bus', `${venta.viaje.busNumeroInterno} (${venta.viaje.busPlaca})`, 40, 310);
+  campo('Bus', `${viaje.busNumeroInterno} (${viaje.busPlaca})`, 40, 310);
   campo('Precio', `Bs ${b.precio.toFixed(2)}`, 300, 310);
   campo('Venta', `#${venta.idVenta}`, 430, 310);
   if (b.estado === 'ANULADO') { g.fillStyle = '#c8364a'; g.font = fuente(800, 20); g.fillText(`ANULADO${b.motivoAnulacion ? ': ' + b.motivoAnulacion : ''}`, 40, 380, 640); }
+  if (b.estado === 'REPROGRAMADO') { g.fillStyle = '#c8364a'; g.font = fuente(800, 20); g.fillText(`REPROGRAMADO${b.motivoReprogramacion ? ': ' + b.motivoReprogramacion : ''}`, 40, 380, 640); }
 
   const qr = new Image();
   qr.src = b.qr;

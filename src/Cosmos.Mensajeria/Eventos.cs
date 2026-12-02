@@ -28,6 +28,11 @@ public static class Eventos
     public const string BoletosEmitidos = "venta.boletos-emitidos";
     /// <summary>Se programó un viaje (capacidad para la ocupación). Lo consume Reportes.</summary>
     public const string ViajeProgramado = "viaje.programado";
+    /// <summary>
+    /// Un boleto se trasladó a otro viaje (mismo precio: no mueve dinero, por eso Pagos no lo consume).
+    /// Lo consume Reportes (ocupación y reporte de anulados y reprogramados).
+    /// </summary>
+    public const string BoletoReprogramado = "venta.boleto-reprogramado";
 }
 
 public static class Colas
@@ -48,7 +53,8 @@ public static class Colas
     {
         [Ventas] = [Eventos.PagoConfirmado, Eventos.PagoRechazado],
         [Pagos] = [Eventos.VentaFallida, Eventos.BoletosAnulados],
-        [Reportes] = [Eventos.ViajeProgramado, Eventos.BoletosEmitidos, Eventos.BoletosAnulados, Eventos.PagoConfirmado]
+        [Reportes] = [Eventos.ViajeProgramado, Eventos.BoletosEmitidos, Eventos.BoletosAnulados, Eventos.PagoConfirmado,
+                      Eventos.BoletoReprogramado]
     };
 
     public static string Muertos(string cola) => cola + ".dlq";
@@ -84,6 +90,14 @@ public record BoletosEmitidosEvento(
     int IdUsuarioVendedor, string UsernameVendedor, string? Sucursal,
     string ClienteDocumento, string ClienteNombre,
     ViajeInfo Viaje, IReadOnlyList<BoletoEmitidoInfo> Boletos, decimal Total);
+
+/// <summary>
+/// El boleto IdBoletoOrigen pasó a REPROGRAMADO y se emitió IdBoletoNuevo (misma venta, pasajero y precio)
+/// en el asiento NumeroAsiento del viaje Viaje.
+/// </summary>
+public record BoletoReprogramadoEvento(
+    int IdVenta, int IdBoletoOrigen, string CodigoOrigen, int IdBoletoNuevo, string CodigoNuevo,
+    short NumeroAsiento, ViajeInfo Viaje, string ReprogramadoPor, string Motivo, DateTime FechaReprogramacion);
 
 public static class Canales
 {

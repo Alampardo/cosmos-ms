@@ -15,6 +15,12 @@ public class Usuario
     public bool Activo { get; set; } = true;
     public DateTime FechaCreacion { get; set; } = DateTime.Now;
     public DateTime? UltimoAcceso { get; set; }
+    /// <summary>Intentos fallidos seguidos desde el último inicio de sesión correcto.</summary>
+    public int IntentosFallidos { get; set; }
+    /// <summary>Si es posterior a la hora actual, la cuenta no puede iniciar sesión.</summary>
+    public DateTime? BloqueadoHasta { get; set; }
+
+    public bool Bloqueado(DateTime ahora) => BloqueadoHasta > ahora;
 
     public ICollection<RolPermisoUsuario> RolPermisoUsuarios { get; set; } = new List<RolPermisoUsuario>();
 }

@@ -38,4 +38,10 @@ public class ReportesController(IReporteService reportes) : ControllerBase
     public async Task<ActionResult<IngresosPorPeriodoDto>> Ingresos(
         [FromQuery, BindRequired] DateOnly desde, [FromQuery, BindRequired] DateOnly hasta, [FromQuery] string agrupacion = "dia") =>
         Ok(await reportes.IngresosPorPeriodoAsync(desde, hasta, agrupacion));
+
+    /// <summary>Boletos anulados y reprogramados en el rango, con su motivo y responsable (HU44).</summary>
+    [HttpGet("anulados-reprogramados")]
+    public async Task<ActionResult<AnuladosReprogramadosDto>> AnuladosReprogramados(
+        [FromQuery, BindRequired] DateOnly desde, [FromQuery, BindRequired] DateOnly hasta) =>
+        Ok(await reportes.AnuladosReprogramadosAsync(desde, hasta));
 }

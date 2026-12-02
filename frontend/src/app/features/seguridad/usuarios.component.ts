@@ -42,8 +42,16 @@ import { AlertaComponent, EncabezadoComponent, EstadoComponent } from '../../sha
                   <td data-etiqueta="Correo" class="texto-2">{{ u.email }}</td>
                   <td data-etiqueta="Roles"><span class="insignias">@for (r of u.roles; track r) { <span class="insignia insignia--primaria">{{ r }}</span> } @empty { <span class="texto-3">Sin roles</span> }</span></td>
                   <td data-etiqueta="Último acceso" class="texto-2">{{ u.ultimoAcceso ? (u.ultimoAcceso | date: 'dd/MM/yyyy HH:mm') : 'Nunca' }}</td>
-                  <td data-etiqueta="Estado"><app-estado [activo]="u.activo" /></td>
+                  <td data-etiqueta="Estado">
+                    <app-estado [activo]="u.activo" />
+                    @if (u.bloqueadoHasta) {
+                      <span class="insignia insignia--peligro" title="Bloqueado por intentos fallidos de inicio de sesión">Bloqueado hasta {{ u.bloqueadoHasta | date: 'HH:mm' }}</span>
+                    }
+                  </td>
                   <td class="acciones">
+                    @if (u.bloqueadoHasta) {
+                      <button type="button" class="btn btn--icono" (click)="desbloquear(u)" aria-label="Desbloquear" title="Desbloquear"><app-icono nombre="candado" /></button>
+                    }
                     <a class="btn btn--icono" [routerLink]="[u.idUsuario, 'accesos']" aria-label="Permisos sueltos" title="Conceder o revocar permisos"><app-icono nombre="llave" /></a>
                     <a class="btn btn--icono" [routerLink]="[u.idUsuario, 'editar']" aria-label="Editar" title="Editar"><app-icono nombre="editar" /></a>
                     @if (u.activo && u.idUsuario !== yo) {
@@ -71,6 +79,11 @@ export class UsuariosComponent extends PaginaListado<Usuario> {
   protected alternarActivos(): void {
     this.listado.condicion.set(this.listado.condicion() ? null : u => u.activo);
     this.listado.pagina.set(1);
+  }
+
+  protected desbloquear(u: Usuario): void {
+    void this.confirmarYEjecutar('Desbloquear usuario', `${u.username} podrá volver a iniciar sesión de inmediato.`,
+      'Desbloquear', () => this.usuarios.desbloquear(u.idUsuario), `${u.username} desbloqueado.`);
   }
 
   protected desactivar(u: Usuario): void {

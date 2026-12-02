@@ -16,6 +16,11 @@ export class UsuariosService extends RecursoApi<Usuario, UsuarioCrear, UsuarioAc
     return this.eliminar(id);
   }
 
+  /** Quita el bloqueo por intentos fallidos de inicio de sesión. */
+  desbloquear(id: number): Observable<Usuario> {
+    return this.http.post<Usuario>(this.url(`/${id}/desbloquear`), {});
+  }
+
   cambiarPassword(id: number, nuevaPassword: string): Observable<void> {
     return this.http.put<void>(this.url(`/${id}/password`), { nuevaPassword });
   }

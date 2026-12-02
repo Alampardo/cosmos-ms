@@ -31,15 +31,20 @@ public static class Mapeos
                  .Select(d => new ReservaAsientoDto(d.NumeroAsiento, d.Pasajero.Resumen(), d.Precio)).ToList(),
         r.Estado == EstadoReserva.PENDIENTE ? (int)Math.Max(0, Math.Floor((r.ExpiraEn - DateTime.Now).TotalSeconds)) : 0);
 
+    public static ViajeResumenDto Resumen(this Viaje v) => new(
+        v.IdViaje, v.Origen, v.Destino, v.FechaHoraSalida, v.FechaHoraLlegada, v.TipoServicio, v.BusNumeroInterno, v.BusPlaca);
+
     public static VentaDto ToDto(this Venta v) => new(
         v.IdVenta, v.IdReserva, v.Fecha, v.Cliente.Resumen(), v.UsernameVendedor, v.OrigenConfirmacion,
         v.IdPago, v.Estado, v.Total,
-        new ViajeResumenDto(v.Viaje.IdViaje, v.Viaje.Origen, v.Viaje.Destino, v.Viaje.FechaHoraSalida,
-                            v.Viaje.FechaHoraLlegada, v.Viaje.TipoServicio, v.Viaje.BusNumeroInterno, v.Viaje.BusPlaca),
-        v.Boletos.OrderBy(b => b.NumeroAsiento)
+        v.Viaje.Resumen(),
+        // Primero los boletos originales y, a continuación de cada uno, el que lo reemplazó si se reprogramó.
+        v.Boletos.OrderBy(b => b.IdBoletoOrigen ?? b.IdBoleto).ThenBy(b => b.IdBoleto)
                  .Select(b => new BoletoDto(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.ViajeAsiento.Piso,
                                             b.ViajeAsiento.Ubicacion, b.Pasajero.Resumen(), b.Precio, b.Estado,
-                                            b.FechaAnulacion, b.MotivoAnulacion, QrBoleto(b)))
+                                            b.FechaAnulacion, b.MotivoAnulacion, QrBoleto(b),
+                                            (b.ViajeAsiento.Viaje ?? v.Viaje).Resumen(),
+                                            b.FechaReprogramacion, b.MotivoReprogramacion, b.IdBoletoOrigen))
                  .ToList());
 
     /// <summary>

@@ -123,6 +123,16 @@ public class UsuarioService(
         await usuarios.GuardarCambiosAsync();
     }
 
+    /// <summary>HU08: el administrador quita el bloqueo por intentos fallidos antes de que venza.</summary>
+    public async Task<UsuarioDto> DesbloquearAsync(int id)
+    {
+        var usuario = await Buscar(id);
+        usuario.IntentosFallidos = 0;
+        usuario.BloqueadoHasta = null;
+        await usuarios.GuardarCambiosAsync();
+        return usuario.ToDto();
+    }
+
     // ------------------------------------------------------------------
 
     private async Task<Usuario> Buscar(int id) =>

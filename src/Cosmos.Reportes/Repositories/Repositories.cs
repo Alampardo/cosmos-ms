@@ -34,16 +34,39 @@ public class LecturaRepository(MongoContexto db) : ILecturaRepository
         }
     }
 
-    public async Task<long> AnularBoletosAsync(IReadOnlyCollection<int> idBoletos, DateTime fecha, string? motivo)
+    public async Task<long> AnularBoletosAsync(IReadOnlyCollection<int> idBoletos, DateTime fecha, string? motivo, string? responsable)
     {
         var r = await db.Boletos.UpdateManyAsync(
             b => idBoletos.Contains(b.IdBoleto) && b.Estado == EstadosBoleto.Vigente,
             Builders<BoletoLectura>.Update
                 .Set(b => b.Estado, EstadosBoleto.Anulado)
                 .Set(b => b.FechaAnulacion, fecha)
-                .Set(b => b.MotivoAnulacion, motivo));
+                .Set(b => b.MotivoAnulacion, motivo)
+                .Set(b => b.Responsable, responsable));
         return r.ModifiedCount;
     }
+
+    public async Task<BoletoLectura?> ObtenerBoletoAsync(int idBoleto) =>
+        await db.Boletos.Find(b => b.IdBoleto == idBoleto).FirstOrDefaultAsync();
+
+    public async Task<bool> ReprogramarBoletoAsync(int idBoleto, DateTime fecha, string motivo, string responsable, string reprogramadoA)
+    {
+        var r = await db.Boletos.UpdateOneAsync(
+            b => b.IdBoleto == idBoleto && b.Estado == EstadosBoleto.Vigente,
+            Builders<BoletoLectura>.Update
+                .Set(b => b.Estado, EstadosBoleto.Reprogramado)
+                .Set(b => b.FechaReprogramacion, fecha)
+                .Set(b => b.MotivoReprogramacion, motivo)
+                .Set(b => b.Responsable, responsable)
+                .Set(b => b.ReprogramadoA, reprogramadoA));
+        return r.ModifiedCount > 0;
+    }
+
+    public Task<List<BoletoLectura>> BoletosAnuladosOReprogramadosEntreAsync(DateTime desde, DateTime hastaExclusive) =>
+        db.Boletos.Find(b =>
+            (b.Estado == EstadosBoleto.Anulado && b.FechaAnulacion >= desde && b.FechaAnulacion < hastaExclusive) ||
+            (b.Estado == EstadosBoleto.Reprogramado && b.FechaReprogramacion >= desde && b.FechaReprogramacion < hastaExclusive))
+          .ToListAsync();
 
     public async Task<bool> InsertarPagoAsync(PagoLectura pago)
     {
@@ -58,8 +81,12 @@ public class LecturaRepository(MongoContexto db) : ILecturaRepository
         }
     }
 
+    /// <summary>
+    /// Boletos vendidos en el rango. Un boleto REPROGRAMADO no cuenta: lo reemplaza el boleto nuevo, que conserva
+    /// la fecha de venta, el canal, el vendedor y el precio del original (la venta se cuenta una sola vez).
+    /// </summary>
     public Task<List<BoletoLectura>> BoletosVendidosEntreAsync(DateTime desde, DateTime hastaExclusive) =>
-        db.Boletos.Find(b => b.FechaVenta >= desde && b.FechaVenta < hastaExclusive).ToListAsync();
+        db.Boletos.Find(b => b.FechaVenta >= desde && b.FechaVenta < hastaExclusive && b.Estado != EstadosBoleto.Reprogramado).ToListAsync();
 
     public Task<List<BoletoLectura>> BoletosAnuladosEntreAsync(DateTime desde, DateTime hastaExclusive) =>
         db.Boletos.Find(b => b.Estado == EstadosBoleto.Anulado && b.FechaAnulacion >= desde && b.FechaAnulacion < hastaExclusive).ToListAsync();

@@ -22,7 +22,8 @@ public static class Mapeos
 
     public static UsuarioDto ToDto(this Usuario u) => new(
         u.IdUsuario, u.Nombre, u.Apellido, u.Ci, u.Email, u.Username,
-        u.Activo, u.FechaCreacion, u.UltimoAcceso, u.RolesActivos(), u.PermisosActivos(), u.Sucursal);
+        u.Activo, u.FechaCreacion, u.UltimoAcceso, u.RolesActivos(), u.PermisosActivos(), u.Sucursal,
+        u.Bloqueado(DateTime.Now) ? u.BloqueadoHasta : null);
 
     public static AccesoUsuarioDto ToAccesoDto(this RolPermisoUsuario x) => new(
         x.RolPermiso.IdRol, x.RolPermiso.Rol.Nombre,

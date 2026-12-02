@@ -13,7 +13,7 @@ export type EstadoViaje = 'PROGRAMADO' | 'EN_CURSO' | 'FINALIZADO' | 'CANCELADO'
 export type EstadoAsiento = 'LIBRE' | 'RESERVADO' | 'VENDIDO';
 export type EstadoReserva = 'PENDIENTE' | 'CONFIRMADA' | 'EXPIRADA' | 'CANCELADA';
 export type EstadoVenta = 'CONFIRMADA' | 'ANULADA';
-export type EstadoBoleto = 'VIGENTE' | 'ANULADO';
+export type EstadoBoleto = 'VIGENTE' | 'ANULADO' | 'REPROGRAMADO';
 export type OrigenConfirmacion = 'DIRECTA' | 'PAGOS';
 
 export interface Viaje {
@@ -116,6 +116,17 @@ export interface Boleto {
   motivoAnulacion: string | null;
   /** data:image/png;base64 con el código de verificación. */
   qr: string;
+  /** Viaje del boleto: el de la venta, salvo en un boleto reprogramado a otro viaje. */
+  viaje?: ViajeResumen | null;
+  fechaReprogramacion?: string | null;
+  motivoReprogramacion?: string | null;
+  /** Boleto del que proviene este por una reprogramación. */
+  idBoletoOrigen?: number | null;
+}
+
+export interface ViajeResumen {
+  idViaje: number; origen: string; destino: string; fechaHoraSalida: string; fechaHoraLlegada: string;
+  tipoServicio: string; busNumeroInterno: string; busPlaca: string;
 }
 
 export interface Venta {
@@ -128,10 +139,7 @@ export interface Venta {
   idPago: number | null;
   estado: EstadoVenta;
   total: number;
-  viaje: {
-    idViaje: number; origen: string; destino: string; fechaHoraSalida: string; fechaHoraLlegada: string;
-    tipoServicio: string; busNumeroInterno: string; busPlaca: string;
-  };
+  viaje: ViajeResumen;
   boletos: Boleto[];
 }
 

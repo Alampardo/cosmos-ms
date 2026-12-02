@@ -38,4 +38,17 @@ public record FilaIngresosDto(
     string Periodo, DateOnly Inicio, DateOnly Fin, int BoletosEmitidos, decimal MontoEmitido, decimal Ventanilla, decimal EnLinea,
     int BoletosAnulados, decimal MontoAnulado, decimal MontoNeto, decimal PagosAcreditados);
 
+// ---------------------------------------------------------------- 4. boletos anulados y reprogramados (HU44)
+
+/// <summary>
+/// Un boleto anulado o reprogramado en el rango (por la fecha de la operación), con su motivo y quién la hizo.
+/// En un reprogramado, ReprogramadoA describe el boleto nuevo (código, ruta, salida y asiento).
+/// </summary>
+public record FilaAnuladoReprogramadoDto(
+    DateTime Fecha, string Tipo, string Codigo, string Ruta, DateTime FechaHoraSalida, short NumeroAsiento,
+    string Cliente, string Vendedor, decimal Precio, string? Motivo, string? Responsable, string? ReprogramadoA);
+
+public record AnuladosReprogramadosDto(
+    RangoDto Rango, IReadOnlyList<FilaAnuladoReprogramadoDto> Filas, int Anulados, decimal MontoAnulado, int Reprogramados);
+
 public record IngresosPorPeriodoDto(RangoDto Rango, string Agrupacion, IReadOnlyList<FilaIngresosDto> Filas, FilaIngresosDto Totales);

@@ -41,10 +41,38 @@ public class ProyeccionService(
 
     public Task AplicarBoletosAnuladosAsync(BoletosAnuladosEvento e, Sobre sobre) => UnaVez(sobre, async () =>
     {
-        var cambiados = await lectura.AnularBoletosAsync(e.Boletos.Select(b => b.IdBoleto).ToList(), e.FechaAnulacion ?? sobre.Fecha, e.Motivo);
+        var cambiados = await lectura.AnularBoletosAsync(e.Boletos.Select(b => b.IdBoleto).ToList(), e.FechaAnulacion ?? sobre.Fecha, e.Motivo, e.AnuladoPor);
         if (cambiados < e.Boletos.Count)
             logger.LogWarning("Anulación de la venta {IdVenta}: {Cambiados} de {Total} boleto(s) estaban vigentes en el modelo de lectura.",
                 e.IdVenta, cambiados, e.Boletos.Count);
+    });
+
+    /// <summary>
+    /// El boleto original pasa a REPROGRAMADO y se agrega el nuevo en el otro viaje, copiando los datos de la venta
+    /// (fecha, canal, vendedor, precio): la venta se sigue contando una vez y la ocupación pasa al viaje nuevo.
+    /// </summary>
+    public Task AplicarBoletoReprogramadoAsync(BoletoReprogramadoEvento e, Sobre sobre) => UnaVez(sobre, async () =>
+    {
+        var origen = await lectura.ObtenerBoletoAsync(e.IdBoletoOrigen);
+        if (origen is null)
+        {
+            logger.LogWarning("Reprogramación del boleto {Codigo}: el boleto no está en el modelo de lectura; se ignora.", e.CodigoOrigen);
+            return;
+        }
+        await lectura.AsegurarViajeAsync(Viaje(e.Viaje, null, null));
+        await lectura.ReprogramarBoletoAsync(e.IdBoletoOrigen, e.FechaReprogramacion, e.Motivo, e.ReprogramadoPor,
+            $"{e.CodigoNuevo} · {NombreRuta(e.Viaje)} · {e.Viaje.FechaHoraSalida:dd/MM/yyyy HH:mm} · asiento {e.NumeroAsiento}");
+        await lectura.InsertarBoletosAsync([new BoletoLectura
+        {
+            IdBoleto = e.IdBoletoNuevo, Codigo = e.CodigoNuevo, NumeroAsiento = e.NumeroAsiento, Precio = origen.Precio,
+            IdVenta = origen.IdVenta, IdReserva = origen.IdReserva, FechaVenta = origen.FechaVenta, Canal = origen.Canal,
+            IdPago = origen.IdPago, Sucursal = origen.Sucursal, IdUsuarioVendedor = origen.IdUsuarioVendedor, Vendedor = origen.Vendedor,
+            ClienteDocumento = origen.ClienteDocumento, ClienteNombre = origen.ClienteNombre,
+            IdViaje = e.Viaje.IdViaje, IdRuta = e.Viaje.IdRuta, Ruta = NombreRuta(e.Viaje),
+            FechaHoraSalida = e.Viaje.FechaHoraSalida, TipoServicio = e.Viaje.TipoServicio,
+            Estado = EstadosBoleto.Vigente, IdBoletoOrigen = origen.IdBoleto
+        }]);
+        logger.LogInformation("Boleto {Codigo} reprogramado a {Nuevo} (viaje {IdViaje}).", e.CodigoOrigen, e.CodigoNuevo, e.Viaje.IdViaje);
     });
 
     public Task AplicarPagoConfirmadoAsync(PagoConfirmadoEvento e, Sobre sobre) => UnaVez(sobre, () =>

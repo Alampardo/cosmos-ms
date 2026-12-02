@@ -174,7 +174,7 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
         .Include(v => v.Viaje)
         .Include(v => v.Cliente)
         .Include(v => v.Boletos).ThenInclude(b => b.Pasajero)
-        .Include(v => v.Boletos).ThenInclude(b => b.ViajeAsiento)
+        .Include(v => v.Boletos).ThenInclude(b => b.ViajeAsiento).ThenInclude(a => a.Viaje)
         .AsSplitQuery()
         .FirstOrDefaultAsync(v => v.IdVenta == id);
 
@@ -190,6 +190,15 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
 
     public Task<List<Boleto>> ObtenerBoletosAsync(int idVenta) =>
         db.Boletos.Where(b => b.IdVenta == idVenta).OrderBy(b => b.NumeroAsiento).ToListAsync();
+
+    public Task<int?> ObtenerIdVentaDeBoletoAsync(int idBoleto) =>
+        db.Boletos.Where(b => b.IdBoleto == idBoleto).Select(b => (int?)b.IdVenta).FirstOrDefaultAsync();
+
+    public Task<Boleto?> ObtenerBoletoAsync(int idBoleto) =>
+        db.Boletos.FirstOrDefaultAsync(b => b.IdBoleto == idBoleto);
+
+    public Task<bool> PasajeroTieneBoletoVigenteAsync(int idViaje, int idPasajero) =>
+        db.Boletos.AnyAsync(b => b.IdViaje == idViaje && b.IdPasajero == idPasajero && b.Estado == EstadoBoleto.VIGENTE);
 
     public async Task<PaginaDto<VentaResumenDto>> ListarAsync(
         int? idUsuario, DateOnly? desde, DateOnly? hasta, EstadoVenta? estado, string? texto, Paginacion p)
@@ -221,13 +230,14 @@ public class VentaRepository(VentasDbContext db) : IVentaRepository
         var q = db.Boletos.AsNoTracking()
             .Where(b => b.Venta.IdUsuarioVendedor == idUsuario &&
                         (estado == null || b.Estado == estado) &&
-                        (!soloProximos || b.Venta.Viaje.FechaHoraSalida > ahora));
+                        (!soloProximos || b.ViajeAsiento.Viaje.FechaHoraSalida > ahora));
         var total = await q.CountAsync();
-        var items = await q.OrderByDescending(b => b.Venta.Viaje.FechaHoraSalida).ThenBy(b => b.NumeroAsiento)
+        // El viaje es el del boleto (asiento), no el de la venta: un boleto reprogramado está en otro viaje.
+        var items = await q.OrderByDescending(b => b.ViajeAsiento.Viaje.FechaHoraSalida).ThenBy(b => b.NumeroAsiento)
             .Skip(p.Saltar).Take(p.Tamano)
             .Select(b => new BoletoHistorialDto(
-                b.IdBoleto, b.Codigo, b.IdVenta, b.Venta.Fecha, b.Venta.Viaje.Origen, b.Venta.Viaje.Destino,
-                b.Venta.Viaje.FechaHoraSalida, b.Venta.Viaje.TipoServicio, b.NumeroAsiento,
+                b.IdBoleto, b.Codigo, b.IdVenta, b.Venta.Fecha, b.ViajeAsiento.Viaje.Origen, b.ViajeAsiento.Viaje.Destino,
+                b.ViajeAsiento.Viaje.FechaHoraSalida, b.ViajeAsiento.Viaje.TipoServicio, b.NumeroAsiento,
                 new PersonaResumenDto(b.Pasajero.Documento, b.Pasajero.Nombres, b.Pasajero.Apellidos),
                 b.Precio, b.Estado))
             .ToListAsync();

@@ -2,7 +2,8 @@ namespace Cosmos.Ventas.Models;
 
 public enum EstadoReserva { PENDIENTE, CONFIRMADA, EXPIRADA, CANCELADA }
 public enum EstadoVenta { CONFIRMADA, ANULADA }
-public enum EstadoBoleto { VIGENTE, ANULADO }
+/// <summary>REPROGRAMADO: se trasladó a otro viaje; el boleto vigente es el que lo tiene como IdBoletoOrigen.</summary>
+public enum EstadoBoleto { VIGENTE, ANULADO, REPROGRAMADO }
 public enum OrigenConfirmacion { DIRECTA, PAGOS }
 
 /// <summary>Quien compra.</summary>
@@ -100,6 +101,11 @@ public class Boleto
     public DateTime? FechaAnulacion { get; set; }
     public int? IdUsuarioAnulo { get; set; }
     public string? MotivoAnulacion { get; set; }
+    public DateTime? FechaReprogramacion { get; set; }
+    public int? IdUsuarioReprogramo { get; set; }
+    public string? MotivoReprogramacion { get; set; }
+    /// <summary>Boleto del que proviene este por una reprogramación; null en los emitidos por una venta.</summary>
+    public int? IdBoletoOrigen { get; set; }
 
     public Venta Venta { get; set; } = null!;
     public Pasajero Pasajero { get; set; } = null!;

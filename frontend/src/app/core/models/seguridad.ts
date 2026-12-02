@@ -14,6 +14,8 @@ export interface Usuario {
   sucursal: string | null;
   roles: string[];
   permisos: string[];
+  /** Hasta cuándo está bloqueada por intentos fallidos de inicio de sesión; null si no lo está. */
+  bloqueadoHasta?: string | null;
 }
 
 export interface LoginRespuesta {

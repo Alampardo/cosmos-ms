@@ -212,10 +212,6 @@ public class VentaService(
             if (venta.Estado == EstadoVenta.ANULADA)
                 throw new ConflictException($"La venta {idVenta} ya está anulada.");
 
-            var viaje = await viajes.ObtenerPorIdAsync(venta.IdViaje);
-            if (viaje!.FechaHoraSalida <= DateTime.Now || viaje.Estado != EstadoViaje.PROGRAMADO)
-                throw new ConflictException("El viaje ya partió o no está programado: sus boletos no pueden anularse.");
-
             var boletos = await ventas.ObtenerBoletosAsync(idVenta);
             var pedidos = dto.IdBoletos is { Count: > 0 } ids
                 ? ids.Distinct().ToList()
@@ -225,9 +221,21 @@ public class VentaService(
             if (ajenos.Count > 0)
                 throw new NotFoundException($"La venta {idVenta} no tiene los boletos: {string.Join(", ", ajenos)}.");
             var aAnular = boletos.Where(b => pedidos.Contains(b.IdBoleto)).ToList();
-            var yaAnulado = aAnular.FirstOrDefault(b => b.Estado == EstadoBoleto.ANULADO);
-            if (yaAnulado is not null)
-                throw new ConflictException($"El boleto {yaAnulado.Codigo} ya está anulado.");
+            if (aAnular.Count == 0)
+                throw new ConflictException($"La venta {idVenta} no tiene boletos vigentes para anular.");
+            var noVigente = aAnular.FirstOrDefault(b => b.Estado != EstadoBoleto.VIGENTE);
+            if (noVigente is not null)
+                throw new ConflictException(noVigente.Estado == EstadoBoleto.REPROGRAMADO
+                    ? $"El boleto {noVigente.Codigo} se reprogramó a otro viaje: anule el boleto nuevo."
+                    : $"El boleto {noVigente.Codigo} ya está anulado.");
+
+            // Cada boleto se valida contra SU viaje: uno reprogramado está en otro viaje que el de la venta.
+            foreach (var idViaje in aAnular.Select(b => b.IdViaje).Distinct())
+            {
+                var viaje = await viajes.ObtenerPorIdAsync(idViaje);
+                if (viaje!.FechaHoraSalida <= DateTime.Now || viaje.Estado != EstadoViaje.PROGRAMADO)
+                    throw new ConflictException("El viaje ya partió o no está programado: sus boletos no pueden anularse.");
+            }
 
             // Bloqueo 2: los asientos (BARRERA 1), siempre después de la venta.
             var asientos = (await viajes.BloquearAsientosPorIdAsync(aAnular.Select(b => b.IdViajeAsiento).ToList()))
@@ -249,7 +257,7 @@ public class VentaService(
                 }
             }
 
-            if (boletos.All(b => b.Estado == EstadoBoleto.ANULADO))
+            if (boletos.All(b => b.Estado != EstadoBoleto.VIGENTE))
                 venta.Estado = EstadoVenta.ANULADA;
 
             // En la misma transacción que la anulación. Pagos devuelve el importe si la venta se cobró con QR
@@ -266,6 +274,99 @@ public class VentaService(
                 idVenta, aAnular.Count, usuario.Username);
         }
         if (avisar) outbox.AvisarPublicador();
+        return (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
+    }
+
+    /// <summary>
+    /// HU32: traslada un boleto vigente a otro viaje de la misma ruta y del mismo tipo de servicio (por eso el
+    /// precio no cambia y no hay cobro ni devolución). El boleto original pasa a REPROGRAMADO, conserva su
+    /// historia y libera su asiento; se emite un boleto nuevo, en la misma venta, que apunta al original.
+    /// </summary>
+    public async Task<VentaDto> ReprogramarAsync(int idBoleto, ReprogramarDto dto, UsuarioActual usuario)
+    {
+        int idVenta;
+        await using (var tx = await uow.IniciarTransaccionAsync())
+        {
+            idVenta = await ventas.ObtenerIdVentaDeBoletoAsync(idBoleto) ?? throw new NotFoundException($"No existe el boleto {idBoleto}.");
+
+            // Bloqueo 1: la venta ANTES de leer el boleto (igual que la anulación), para que no compitan una
+            // anulación y una reprogramación del mismo boleto.
+            var venta = (await ventas.BloquearAsync(idVenta))!;
+            var original = (await ventas.ObtenerBoletoAsync(idBoleto))!;
+            if (original.Estado != EstadoBoleto.VIGENTE)
+                throw new ConflictException($"El boleto {original.Codigo} está {original.Estado} y no puede reprogramarse.");
+
+            var ahora = DateTime.Now;
+            var viajeActual = (await viajes.ObtenerPorIdAsync(original.IdViaje))!;
+            if (viajeActual.FechaHoraSalida <= ahora || viajeActual.Estado != EstadoViaje.PROGRAMADO)
+                throw new ConflictException("El viaje del boleto ya partió o no está programado: no puede reprogramarse.");
+
+            var destino = await viajes.ObtenerPorIdAsync(dto.IdViaje) ?? throw new NotFoundException($"No existe el viaje {dto.IdViaje}.");
+            if (destino.IdViaje == viajeActual.IdViaje)
+                throw new BadRequestException("Elija un viaje distinto del actual.");
+            if (destino.IdRuta != viajeActual.IdRuta)
+                throw new BadRequestException($"El nuevo viaje debe ser de la misma ruta ({viajeActual.Origen} → {viajeActual.Destino}).");
+            if (destino.IdTipoServicio != viajeActual.IdTipoServicio)
+                throw new BadRequestException($"El nuevo viaje debe ser del mismo tipo de servicio ({viajeActual.TipoServicio}), para conservar el precio.");
+            if (destino.FechaHoraSalida <= ahora || destino.Estado != EstadoViaje.PROGRAMADO)
+                throw new ConflictException("El nuevo viaje ya partió o no está programado.");
+            if (await ventas.PasajeroTieneBoletoVigenteAsync(destino.IdViaje, original.IdPasajero))
+                throw new ConflictException("El pasajero ya tiene un boleto vigente en ese viaje.");
+
+            var asientoNuevo = (await viajes.ListarAsientosAsync(destino.IdViaje)).FirstOrDefault(a => a.Numero == dto.NumeroAsiento)
+                ?? throw new NotFoundException($"El viaje {destino.IdViaje} no tiene el asiento {dto.NumeroAsiento}.");
+
+            // Bloqueo 2 (BARRERA 1): ambos asientos en una sola llamada, ordenados por id, para no interbloquearse.
+            var asientos = (await viajes.BloquearAsientosPorIdAsync([original.IdViajeAsiento, asientoNuevo.IdViajeAsiento]))
+                .ToDictionary(a => a.IdViajeAsiento);
+            var nuevo = asientos[asientoNuevo.IdViajeAsiento];
+            if (nuevo.Estado != EstadoAsiento.LIBRE)
+                throw new ConflictException($"El asiento {dto.NumeroAsiento} del nuevo viaje ya no está libre.");
+
+            var motivo = dto.Motivo.Trim();
+            original.Estado = EstadoBoleto.REPROGRAMADO; // numero_vigente pasa a NULL: el asiento queda libre
+            original.FechaReprogramacion = ahora;
+            original.IdUsuarioReprogramo = usuario.Id;
+            original.MotivoReprogramacion = motivo;
+
+            var anterior = asientos[original.IdViajeAsiento];
+            if (anterior.Estado == EstadoAsiento.VENDIDO && anterior.IdReserva == venta.IdReserva)
+            {
+                anterior.Estado = EstadoAsiento.LIBRE;
+                anterior.IdReserva = null;
+            }
+            // Como en la venta: el asiento vendido apunta a la reserva de la venta (así la anulación lo libera).
+            nuevo.Estado = EstadoAsiento.VENDIDO;
+            nuevo.IdReserva = venta.IdReserva;
+
+            var boleto = new Boleto
+            {
+                Codigo = "CSM-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5)),
+                IdVenta = idVenta,
+                IdViaje = destino.IdViaje,
+                IdViajeAsiento = nuevo.IdViajeAsiento,
+                NumeroAsiento = nuevo.Numero,
+                IdPasajero = original.IdPasajero,
+                Precio = original.Precio,
+                IdTarifa = original.IdTarifa,
+                Estado = EstadoBoleto.VIGENTE,
+                IdBoletoOrigen = original.IdBoleto
+            };
+            venta.Boletos.Add(boleto);
+
+            // BARRERA 2: uq_boleto_asiento_vigente (asiento del nuevo viaje) y uq_boleto_origen (una sola
+            // reprogramación por boleto) hacen fallar el INSERT si algo se hubiera escapado.
+            await uow.GuardarCambiosAsync();
+
+            outbox.Agregar(Eventos.BoletoReprogramado, new BoletoReprogramadoEvento(
+                idVenta, original.IdBoleto, original.Codigo, boleto.IdBoleto, boleto.Codigo, boleto.NumeroAsiento,
+                destino.Info(), usuario.Username, motivo, ahora));
+            await uow.GuardarCambiosAsync();
+            await tx.CommitAsync();
+            logger.LogInformation("Boleto {Codigo} reprogramado por {Usuario} al viaje {IdViaje}, asiento {Asiento}: nuevo boleto {Nuevo}",
+                original.Codigo, usuario.Username, destino.IdViaje, boleto.NumeroAsiento, boleto.Codigo);
+        }
+        outbox.AvisarPublicador();
         return (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
     }
 }

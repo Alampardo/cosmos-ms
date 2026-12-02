@@ -14,7 +14,9 @@ public record UsuarioDto(
     DateTime? UltimoAcceso,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Permisos,
-    string? Sucursal);
+    string? Sucursal,
+    /// <summary>Hora hasta la que la cuenta está bloqueada por intentos fallidos; null si no está bloqueada.</summary>
+    DateTime? BloqueadoHasta = null);
 
 public class UsuarioCreateDto
 {

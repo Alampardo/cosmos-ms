@@ -28,6 +28,8 @@ public static class EstadosBoleto
 {
     public const string Vigente = "VIGENTE";
     public const string Anulado = "ANULADO";
+    /// <summary>Se trasladó a otro viaje: lo reemplaza el boleto cuyo IdBoletoOrigen es este. No cuenta como venta.</summary>
+    public const string Reprogramado = "REPROGRAMADO";
 }
 
 /// <summary>Un boleto emitido, con todo lo que piden los reportes (venta, viaje, canal, sucursal, vendedor).</summary>
@@ -57,6 +59,14 @@ public class BoletoLectura
     public string Estado { get; set; } = EstadosBoleto.Vigente;
     public DateTime? FechaAnulacion { get; set; }
     public string? MotivoAnulacion { get; set; }
+    /// <summary>Usuario que anuló o reprogramó el boleto.</summary>
+    public string? Responsable { get; set; }
+    public DateTime? FechaReprogramacion { get; set; }
+    public string? MotivoReprogramacion { get; set; }
+    /// <summary>En un boleto reprogramado: el boleto nuevo (código, ruta, salida y asiento).</summary>
+    public string? ReprogramadoA { get; set; }
+    /// <summary>En el boleto nuevo de una reprogramación: el boleto que reemplaza.</summary>
+    public int? IdBoletoOrigen { get; set; }
 }
 
 /// <summary>Pago acreditado por la pasarela (evento pago.confirmado).</summary>

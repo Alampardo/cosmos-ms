@@ -35,6 +35,7 @@ builder.Services.AddScoped<IPermisoService, PermisoService>();
 // ---------- JWT ----------
 var jwtSection = builder.Configuration.GetSection(JwtSettings.Seccion);
 builder.Services.Configure<JwtSettings>(jwtSection);
+builder.Services.Configure<BloqueoCuentaSettings>(builder.Configuration.GetSection(BloqueoCuentaSettings.Seccion));
 var jwt = jwtSection.Get<JwtSettings>() ?? throw new InvalidOperationException("Falta la sección Jwt");
 if (Encoding.UTF8.GetByteCount(jwt.Key) < 32)
     throw new InvalidOperationException("Jwt:Key debe tener al menos 32 caracteres.");
@@ -101,3 +102,6 @@ app.MapGet("/health", () => Results.Ok(new { servicio = "Cosmos.Seguridad", esta
 await DbSeeder.SembrarAdminAsync(app.Services);
 
 app.Run();
+
+/// <summary>Visible para WebApplicationFactory en las pruebas de integración.</summary>
+public partial class Program;

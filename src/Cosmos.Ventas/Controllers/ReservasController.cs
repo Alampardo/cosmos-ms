@@ -84,4 +84,12 @@ public class BoletosController(IVentaService ventas) : ControllerBase
     public async Task<ActionResult<PaginaDto<BoletoHistorialDto>>> Historial(
         [FromQuery] EstadoBoleto? estado, [FromQuery] bool proximos, [FromQuery] int? pagina, [FromQuery] int? tamano) =>
         Ok(await ventas.ListarBoletosAsync(estado, proximos, Paginacion.Crear(pagina, tamano), UsuarioActual.Desde(User)));
+
+    /// <summary>
+    /// Traslada un boleto vigente a otro viaje de la misma ruta y tipo de servicio (body {idViaje, numeroAsiento,
+    /// motivo}). Exige VENTAS_ANULAR, el mismo permiso que anular. Devuelve la venta con el boleto nuevo.
+    /// </summary>
+    [HttpPost("{id:int}/reprogramar"), Authorize(Policy = Politicas.Anular)]
+    public async Task<ActionResult<VentaDto>> Reprogramar(int id, ReprogramarDto dto) =>
+        Ok(await ventas.ReprogramarAsync(id, dto, UsuarioActual.Desde(User)));
 }

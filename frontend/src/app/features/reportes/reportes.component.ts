@@ -8,7 +8,7 @@ import { ReportesService } from '../../core/services/reportes.services';
 import { IconoComponent } from '../../shared/icono.component';
 import { AlertaComponent, EncabezadoComponent } from '../../shared/ui.components';
 
-type TipoReporte = 'ventas' | 'ocupacion' | 'ingresos';
+type TipoReporte = 'ventas' | 'ocupacion' | 'ingresos' | 'anulados';
 type TipoColumna = 'texto' | 'entero' | 'moneda' | 'porcentaje';
 
 /** Una columna sirve a la vez para la tabla y para el CSV: lo que se ve es lo que se exporta. */
@@ -35,10 +35,12 @@ function fechaIso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 const dma = (iso: string) => iso.split('-').reverse().join('/');
+const fechaHora = new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fh = (iso: string) => iso ? fechaHora.format(new Date(iso)) : '';
 
 /**
  * Reportes (REPORTES_VER) sobre el modelo de lectura de Cosmos.Reportes: ventas por sucursal y vendedor,
- * ocupación por ruta e ingresos por período. Filtros por rango de fechas, tabla con fila de totales y
+ * ocupación por ruta, ingresos por período y boletos anulados y reprogramados. Filtros por rango de fechas, tabla con fila de totales y
  * exportación a CSV (Excel en español: separador ";" y coma decimal).
  */
 @Component({
@@ -127,7 +129,8 @@ export class ReportesComponent {
   protected readonly reportes = [
     { id: 'ventas', texto: 'Ventas por sucursal y vendedor' },
     { id: 'ocupacion', texto: 'Ocupación por ruta' },
-    { id: 'ingresos', texto: 'Ingresos por período' }
+    { id: 'ingresos', texto: 'Ingresos por período' },
+    { id: 'anulados', texto: 'Anulados y reprogramados' }
   ] as const;
   protected readonly reporte = signal<TipoReporte>('ventas');
   protected readonly resultado = signal<Resultado | null>(null);
@@ -209,6 +212,32 @@ export class ReportesComponent {
             { titulo: 'Pagos acreditados (Bs)', tipo: 'moneda', valor: f => f.pagosAcreditados }
           ] as Columna<typeof r.totales>[]
         })));
+      case 'anulados':
+        return this.api.anuladosReprogramados({ desde, hasta }).pipe(map(r => {
+          // "Anulado (Bs)" solo suma los anulados: un reprogramado no devuelve dinero (el boleto nuevo conserva la venta).
+          const filas = r.filas.map(f => ({ ...f, anulado: f.tipo === 'ANULADO' ? f.precio : 0 }));
+          return {
+            reporte, titulo: 'Boletos anulados y reprogramados (por fecha de la operación)', desde, hasta, filas,
+            totales: { numeroAsiento: '', precio: filas.reduce((s, f) => s + f.precio, 0), anulado: r.montoAnulado },
+            nota: `${r.anulados} anulado(s) por Bs ${decimales.format(r.montoAnulado)} y ${r.reprogramados} reprogramado(s). ` +
+                  'Un boleto reprogramado no descuenta dinero: el boleto nuevo conserva la venta y su precio.',
+            columnas: [
+              { titulo: 'Fecha', tipo: 'texto', valor: f => fh(f.fecha) },
+              { titulo: 'Tipo', tipo: 'texto', valor: f => f.tipo === 'ANULADO' ? 'Anulado' : 'Reprogramado' },
+              { titulo: 'Código', tipo: 'texto', valor: f => f.codigo },
+              { titulo: 'Ruta', tipo: 'texto', valor: f => f.ruta },
+              { titulo: 'Salida', tipo: 'texto', valor: f => fh(f.fechaHoraSalida) },
+              { titulo: 'Asiento', tipo: 'entero', valor: f => f.numeroAsiento },
+              { titulo: 'Cliente', tipo: 'texto', valor: f => f.cliente },
+              { titulo: 'Vendedor', tipo: 'texto', valor: f => f.vendedor },
+              { titulo: 'Precio (Bs)', tipo: 'moneda', valor: f => f.precio },
+              { titulo: 'Anulado (Bs)', tipo: 'moneda', valor: f => f.anulado },
+              { titulo: 'Motivo', tipo: 'texto', valor: f => f.motivo ?? '' },
+              { titulo: 'Responsable', tipo: 'texto', valor: f => f.responsable ?? '—' },
+              { titulo: 'Reprogramado a', tipo: 'texto', valor: f => f.reprogramadoA ?? '' }
+            ] as Columna<any>[]
+          };
+        }));
     }
   }
 

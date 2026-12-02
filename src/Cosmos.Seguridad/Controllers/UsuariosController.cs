@@ -54,6 +54,10 @@ public class UsuariosController(IUsuarioService service) : ControllerBase
     public async Task<ActionResult<List<AccesoUsuarioDto>>> Conceder(int id, AccesoRefDto dto) =>
         Ok(await service.CambiarAccesoAsync(id, dto, conceder: true, User.IdUsuario()));
 
+    /// <summary>Quita el bloqueo por intentos fallidos de inicio de sesión.</summary>
+    [HttpPost("{id:int}/desbloquear")]
+    public async Task<ActionResult<UsuarioDto>> Desbloquear(int id) => Ok(await service.DesbloquearAsync(id));
+
     /// <summary>Baja lógica: el usuario queda inactivo y ya no puede iniciar sesión.</summary>
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Desactivar(int id)

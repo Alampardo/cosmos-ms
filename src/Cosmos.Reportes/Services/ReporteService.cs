@@ -85,6 +85,23 @@ public class ReporteService(ILecturaRepository lectura) : IReporteService
         return new IngresosPorPeriodoDto(new RangoDto(desde, hasta), modo, filas, Fila("Total", desde, hasta));
     }
 
+    public async Task<AnuladosReprogramadosDto> AnuladosReprogramadosAsync(DateOnly desde, DateOnly hasta)
+    {
+        Validar(desde, hasta);
+        var boletos = await lectura.BoletosAnuladosOReprogramadosEntreAsync(Inicio(desde), FinExclusivo(hasta));
+        var filas = boletos
+            .Select(b => b.Estado == EstadosBoleto.Anulado
+                ? new FilaAnuladoReprogramadoDto(b.FechaAnulacion!.Value, EstadosBoleto.Anulado, b.Codigo, b.Ruta, b.FechaHoraSalida,
+                    b.NumeroAsiento, b.ClienteNombre, b.Vendedor, b.Precio, b.MotivoAnulacion, b.Responsable, null)
+                : new FilaAnuladoReprogramadoDto(b.FechaReprogramacion!.Value, EstadosBoleto.Reprogramado, b.Codigo, b.Ruta, b.FechaHoraSalida,
+                    b.NumeroAsiento, b.ClienteNombre, b.Vendedor, b.Precio, b.MotivoReprogramacion, b.Responsable, b.ReprogramadoA))
+            .OrderByDescending(f => f.Fecha)
+            .ToList();
+        var anulados = filas.Where(f => f.Tipo == EstadosBoleto.Anulado).ToList();
+        return new AnuladosReprogramadosDto(new RangoDto(desde, hasta), filas, anulados.Count, anulados.Sum(f => f.Precio),
+            filas.Count - anulados.Count);
+    }
+
     // ------------------------------------------------------------------ ayudas
 
     /// <summary>Sucursal del boleto; sin sucursal: "En línea" (compra con QR) o "Sin sucursal".</summary>

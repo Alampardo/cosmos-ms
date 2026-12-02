@@ -172,16 +172,25 @@ CREATE TABLE boleto (
     id_pasajero       INT            NOT NULL,
     precio            DECIMAL(10,2)  NOT NULL,       -- copiado de la tarifa: no cambia si cambia la tarifa
     id_tarifa         INT            NOT NULL,       -- Catálogo, sin FK
-    estado            VARCHAR(10)    NOT NULL DEFAULT 'VIGENTE',
+    estado            VARCHAR(12)    NOT NULL DEFAULT 'VIGENTE',   -- VIGENTE | ANULADO | REPROGRAMADO
     fecha_anulacion   DATETIME       NULL,
     id_usuario_anulo  INT            NULL,           -- Seguridad, sin FK
     motivo_anulacion  VARCHAR(200)   NULL,
+    -- Reprogramación (HU32): el boleto original pasa a REPROGRAMADO y se emite uno nuevo en el otro viaje,
+    -- en la misma venta, que apunta al original con id_boleto_origen.
+    fecha_reprogramacion   DATETIME      NULL,
+    id_usuario_reprogramo  INT           NULL,     -- Seguridad, sin FK
+    motivo_reprogramacion  VARCHAR(200)  NULL,
+    id_boleto_origen       INT           NULL,
     -- Barrera 2: solo los boletos vigentes participan del índice único.
     -- Un asiento anulado puede volver a venderse: el boleto ANULADO queda con NULL.
     numero_vigente    SMALLINT AS (IF(estado = 'VIGENTE', numero_asiento, NULL)) STORED,
     CONSTRAINT uq_boleto_codigo UNIQUE (codigo),
     CONSTRAINT uq_boleto_asiento_vigente UNIQUE (id_viaje, numero_vigente),
-    CONSTRAINT ck_boleto_estado CHECK (estado IN ('VIGENTE', 'ANULADO')),
+    CONSTRAINT ck_boleto_estado CHECK (estado IN ('VIGENTE', 'ANULADO', 'REPROGRAMADO')),
+    -- Un boleto se reprograma una sola vez (dos reprogramaciones simultáneas: la segunda falla).
+    CONSTRAINT uq_boleto_origen UNIQUE (id_boleto_origen),
+    CONSTRAINT fk_boleto_origen FOREIGN KEY (id_boleto_origen) REFERENCES boleto(id_boleto),
     CONSTRAINT ck_boleto_precio CHECK (precio > 0),
     CONSTRAINT fk_boleto_venta    FOREIGN KEY (id_venta)         REFERENCES venta(id_venta),
     CONSTRAINT fk_boleto_viaje    FOREIGN KEY (id_viaje)         REFERENCES viaje(id_viaje),

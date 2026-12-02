@@ -32,6 +32,7 @@ public interface IUsuarioService
     Task<List<AccesoUsuarioDto>> CambiarAccesoAsync(int id, AccesoRefDto dto, bool conceder, int idUsuarioActual);
     /// <summary>Baja lógica (activo = 0).</summary>
     Task DesactivarAsync(int id, int idUsuarioActual);
+    Task<UsuarioDto> DesbloquearAsync(int id);
 }
 
 public interface IRolService

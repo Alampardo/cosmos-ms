@@ -66,4 +66,5 @@ public interface IVentaService
     /// La venta queda ANULADA cuando ya no le quedan boletos vigentes.
     /// </summary>
     Task<VentaDto> AnularAsync(int idVenta, AnularDto dto, UsuarioActual usuario);
+    Task<VentaDto> ReprogramarAsync(int idBoleto, ReprogramarDto dto, UsuarioActual usuario);
 }

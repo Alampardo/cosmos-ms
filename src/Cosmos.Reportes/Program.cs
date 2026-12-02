@@ -37,6 +37,7 @@ builder.Services.AddScoped<IManejadorEvento, ViajeProgramadoManejador>();
 builder.Services.AddScoped<IManejadorEvento, BoletosEmitidosManejador>();
 builder.Services.AddScoped<IManejadorEvento, BoletosAnuladosManejador>();
 builder.Services.AddScoped<IManejadorEvento, PagoConfirmadoManejador>();
+builder.Services.AddScoped<IManejadorEvento, BoletoReprogramadoManejador>();
 
 // ---------- JWT emitido por Cosmos.Seguridad ----------
 var jwt = builder.Configuration.GetSection("Jwt");

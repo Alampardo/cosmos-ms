@@ -153,6 +153,64 @@ public class ReportesTests(ReportesFactory app) : IClassFixture<ReportesFactory>
     }
 
     // =====================================================================
+    //  Reprogramación (HU32) y reporte de anulados y reprogramados (HU44)
+    // =====================================================================
+
+    [Fact]
+    public async Task Un_boleto_reprogramado_se_cuenta_una_vez_y_aparece_con_la_anulacion_en_su_reporte()
+    {
+        var f = new ReportesFactory();
+        await using var _ = f;
+        var viajeA = NuevoViaje();
+        var viajeB = viajeA with { IdViaje = Interlocked.Increment(ref _id), FechaHoraSalida = viajeA.FechaHoraSalida.AddDays(1) };
+        await f.Publicar(Eventos.ViajeProgramado, new ViajeProgramadoEvento(viajeA, 40, DateTime.Now));
+        await f.Publicar(Eventos.ViajeProgramado, new ViajeProgramadoEvento(viajeB, 40, DateTime.Now));
+        var venta = Emision(viajeA, Canales.Ventanilla, "Terminal Sur", "luis", 120m, 120m);
+        await f.Publicar(Eventos.BoletosEmitidos, venta);
+
+        var b0 = venta.Boletos[0];
+        var reprogramacion = new BoletoReprogramadoEvento(venta.IdVenta, b0.IdBoleto, b0.Codigo, b0.IdBoleto + 50, "CSM-NUEVO" + venta.IdVenta,
+            9, viajeB, "supervisor", "Cambio de fecha", DateTime.Now);
+        await f.Publicar(Eventos.BoletoReprogramado, reprogramacion);
+        await f.Publicar(Eventos.BoletoReprogramado, reprogramacion);   // reenviado con otro IdEvento: no duplica
+        await f.Publicar(Eventos.BoletosAnulados, Anulacion(venta, venta.Boletos[1]));
+        var c = f.Cliente("REPORTES_VER");
+
+        // La venta sigue siendo de 2 boletos (el reprogramado lo reemplaza el nuevo, con su fecha de venta y precio).
+        var ventas = await c.GetFromJsonAsync<JsonElement>($"/api/reportes/ventas-por-vendedor?desde={Hoy}&hasta={Hoy}&sucursal=Terminal Sur", Json);
+        var fila = ventas.GetProperty("filas")[0];
+        Assert.Equal(2, fila.GetProperty("boletosEmitidos").GetInt32());
+        Assert.Equal(240m, fila.GetProperty("montoEmitido").GetDecimal());
+        Assert.Equal(1, fila.GetProperty("boletosAnulados").GetInt32());
+        Assert.Equal(120m, fila.GetProperty("montoNeto").GetDecimal());
+
+        // La ocupación pasa al viaje nuevo: de los dos viajes de la ruta, un solo asiento vendido.
+        var desde = viajeA.FechaHoraSalida.ToString("yyyy-MM-dd");
+        var hasta = viajeB.FechaHoraSalida.ToString("yyyy-MM-dd");
+        var ocupacion = await c.GetFromJsonAsync<JsonElement>($"/api/reportes/ocupacion-por-ruta?desde={desde}&hasta={hasta}", Json);
+        var ruta = ocupacion.GetProperty("filas").EnumerateArray().Single(x => x.GetProperty("idRuta").GetInt32() == viajeA.IdRuta);
+        Assert.Equal(2, ruta.GetProperty("viajes").GetInt32());
+        Assert.Equal(1, ruta.GetProperty("asientosVendidos").GetInt32());
+
+        // HU44: el anulado y el reprogramado, con su motivo y su responsable.
+        var reporte = await c.GetFromJsonAsync<JsonElement>($"/api/reportes/anulados-reprogramados?desde={Hoy}&hasta={Hoy}", Json);
+        Assert.Equal(1, reporte.GetProperty("anulados").GetInt32());
+        Assert.Equal(120m, reporte.GetProperty("montoAnulado").GetDecimal());
+        Assert.Equal(1, reporte.GetProperty("reprogramados").GetInt32());
+        var filas = reporte.GetProperty("filas").EnumerateArray().ToList();
+        var rep = filas.Single(x => x.GetProperty("tipo").GetString() == "REPROGRAMADO");
+        Assert.Equal(b0.Codigo, rep.GetProperty("codigo").GetString());
+        Assert.Equal("supervisor", rep.GetProperty("responsable").GetString());
+        Assert.Equal("Cambio de fecha", rep.GetProperty("motivo").GetString());
+        Assert.Contains(reprogramacion.CodigoNuevo, rep.GetProperty("reprogramadoA").GetString());
+        var anu = filas.Single(x => x.GetProperty("tipo").GetString() == "ANULADO");
+        Assert.Equal("admin", anu.GetProperty("responsable").GetString());
+
+        // El reporte exige REPORTES_VER.
+        Assert.Equal(HttpStatusCode.Forbidden, (await f.Cliente("VENTAS_VER").GetAsync($"/api/reportes/anulados-reprogramados?desde={Hoy}&hasta={Hoy}")).StatusCode);
+    }
+
+    // =====================================================================
     //  Ayudas
     // =====================================================================
 

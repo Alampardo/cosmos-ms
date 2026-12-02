@@ -51,6 +51,7 @@ public class MongoContexto
         [
             new CreateIndexModel<BoletoLectura>(Builders<BoletoLectura>.IndexKeys.Ascending(b => b.FechaVenta)),
             new CreateIndexModel<BoletoLectura>(Builders<BoletoLectura>.IndexKeys.Ascending(b => b.FechaAnulacion)),
+            new CreateIndexModel<BoletoLectura>(Builders<BoletoLectura>.IndexKeys.Ascending(b => b.FechaReprogramacion)),
             new CreateIndexModel<BoletoLectura>(Builders<BoletoLectura>.IndexKeys.Ascending(b => b.IdViaje))
         ], ct);
         await Viajes.Indexes.CreateOneAsync(new CreateIndexModel<ViajeLectura>(Builders<ViajeLectura>.IndexKeys.Ascending(v => v.FechaHoraSalida)), cancellationToken: ct);

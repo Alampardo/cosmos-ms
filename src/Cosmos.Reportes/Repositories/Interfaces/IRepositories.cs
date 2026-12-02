@@ -12,7 +12,12 @@ public interface ILecturaRepository
     /// <summary>Inserta los boletos que todavía no existen. Nunca sobrescribe uno ya guardado (ni su anulación).</summary>
     Task<int> InsertarBoletosAsync(IReadOnlyList<BoletoLectura> boletos);
     /// <summary>Marca ANULADOS los boletos que siguen VIGENTES. Devuelve cuántos cambió.</summary>
-    Task<long> AnularBoletosAsync(IReadOnlyCollection<int> idBoletos, DateTime fecha, string? motivo);
+    Task<long> AnularBoletosAsync(IReadOnlyCollection<int> idBoletos, DateTime fecha, string? motivo, string? responsable);
+    Task<BoletoLectura?> ObtenerBoletoAsync(int idBoleto);
+    /// <summary>Marca REPROGRAMADO el boleto si sigue VIGENTE. Devuelve si lo cambió.</summary>
+    Task<bool> ReprogramarBoletoAsync(int idBoleto, DateTime fecha, string motivo, string responsable, string reprogramadoA);
+    /// <summary>Boletos anulados o reprogramados en el rango (por la fecha de la anulación o la reprogramación).</summary>
+    Task<List<BoletoLectura>> BoletosAnuladosOReprogramadosEntreAsync(DateTime desde, DateTime hastaExclusive);
     /// <summary>Inserta el pago si no existe.</summary>
     Task<bool> InsertarPagoAsync(PagoLectura pago);
 

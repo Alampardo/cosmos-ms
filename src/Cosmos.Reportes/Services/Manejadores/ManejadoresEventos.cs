@@ -24,6 +24,13 @@ public class BoletosAnuladosManejador(IProyeccionService proyeccion) : Manejador
     protected override Task ManejarAsync(BoletosAnuladosEvento e, Sobre sobre, CancellationToken ct) => proyeccion.AplicarBoletosAnuladosAsync(e, sobre);
 }
 
+/// <summary>venta.boleto-reprogramado → boleto original REPROGRAMADO y boleto nuevo en el otro viaje.</summary>
+public class BoletoReprogramadoManejador(IProyeccionService proyeccion) : ManejadorEvento<BoletoReprogramadoEvento>
+{
+    public override string Tipo => Eventos.BoletoReprogramado;
+    protected override Task ManejarAsync(BoletoReprogramadoEvento e, Sobre sobre, CancellationToken ct) => proyeccion.AplicarBoletoReprogramadoAsync(e, sobre);
+}
+
 /// <summary>pago.confirmado (pago acreditado) → colección pagos.</summary>
 public class PagoConfirmadoManejador(IProyeccionService proyeccion) : ManejadorEvento<PagoConfirmadoEvento>
 {

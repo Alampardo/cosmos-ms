@@ -48,6 +48,18 @@ public class AnularDto
     public string Motivo { get; set; } = null!;
 }
 
+/// <summary>HU32: traslada un boleto vigente a otro viaje de la misma ruta y tipo de servicio.</summary>
+public class ReprogramarDto
+{
+    [Required, Range(1, int.MaxValue)] public int IdViaje { get; set; }
+    [Required, Range(1, 999)] public short NumeroAsiento { get; set; }
+
+    [Required(ErrorMessage = "Indique el motivo de la reprogramación."),
+     MinLength(5, ErrorMessage = "El motivo debe tener al menos 5 caracteres."),
+     MaxLength(200, ErrorMessage = "El motivo no puede superar 200 caracteres.")]
+    public string Motivo { get; set; } = null!;
+}
+
 public record PersonaResumenDto(string Documento, string Nombres, string Apellidos);
 
 /// <summary>Cliente con datos de contacto (Pagos los envía a la pasarela).</summary>
@@ -85,7 +97,13 @@ public record BoletoDto(
     DateTime? FechaAnulacion,
     string? MotivoAnulacion,
     /// <summary>QR (PNG en data URI) con el código de verificación del boleto.</summary>
-    string Qr);
+    string Qr,
+    /// <summary>Viaje del boleto. Coincide con el de la venta salvo en un boleto reprogramado a otro viaje.</summary>
+    ViajeResumenDto? Viaje = null,
+    DateTime? FechaReprogramacion = null,
+    string? MotivoReprogramacion = null,
+    /// <summary>Boleto del que proviene este por una reprogramación.</summary>
+    int? IdBoletoOrigen = null);
 
 public record VentaDto(
     int IdVenta,

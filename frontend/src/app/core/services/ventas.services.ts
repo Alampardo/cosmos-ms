@@ -84,6 +84,11 @@ export class VentasService {
   anular(id: number, motivo: string, idBoletos?: number[]): Observable<Venta> {
     return this.http.post<Venta>(api(`/api/ventas/${id}/anular`), { motivo, idBoletos });
   }
+
+  /** Traslada un boleto vigente a otro viaje de la misma ruta y tipo de servicio (VENTAS_ANULAR). */
+  reprogramar(idBoleto: number, dto: { idViaje: number; numeroAsiento: number; motivo: string }): Observable<Venta> {
+    return this.http.post<Venta>(api(`/api/boletos/${idBoleto}/reprogramar`), dto);
+  }
 }
 
 @Injectable({ providedIn: 'root' })

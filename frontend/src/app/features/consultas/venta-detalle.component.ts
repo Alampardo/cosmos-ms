@@ -15,11 +15,12 @@ import { ErrorCampoComponent } from '../../shared/error-campo.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { AlertaComponent } from '../../shared/ui.components';
 import { BoletoComponent, descargarBoleto } from '../venta/boleto.component';
+import { ReprogramarBoletoComponent } from './reprogramar-boleto.component';
 
-/** Detalle de una venta con sus boletos. Con VENTAS_ANULAR, anulación de boletos con su motivo. */
+/** Detalle de una venta con sus boletos. Con VENTAS_ANULAR, anulación y reprogramación de boletos con su motivo. */
 @Component({
   selector: 'app-venta-detalle',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, CurrencyPipe, IconoComponent, AlertaComponent, ErrorCampoComponent, BoletoComponent],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, CurrencyPipe, IconoComponent, AlertaComponent, ErrorCampoComponent, BoletoComponent, ReprogramarBoletoComponent],
   template: `
     <div class="pagina detalle">
       <a class="volver no-imprimir" [routerLink]="puedeVerTodas ? '/consultas/ventas' : '/consultas/mis-boletos'"><app-icono nombre="volver" [tamano]="16" /> Volver</a>
@@ -52,6 +53,10 @@ import { BoletoComponent, descargarBoleto } from '../venta/boleto.component';
                 {{ anulando() ? 'Anulando…' : 'Anular ' + marcados().size + ' boleto(s)' }}</button>
             </div>
           </section>
+        }
+
+        @if (puedeAnular && vigentes().length > 0) {
+          <app-reprogramar-boleto [venta]="v" (reprogramada)="alReprogramar($event)" />
         }
 
         <div class="boletos">
@@ -115,6 +120,12 @@ export class VentaDetalleComponent {
       },
       error: e => this.error.set(mensajeDeError(e))
     });
+  }
+
+  protected alReprogramar(actualizada: Venta): void {
+    this.venta.set(actualizada);
+    this.marcados.set(new Set());
+    this.notif.exito('Boleto reprogramado: se emitió el boleto nuevo en el otro viaje.');
   }
 
   protected descargar(v: Venta, idBoleto: number): void {

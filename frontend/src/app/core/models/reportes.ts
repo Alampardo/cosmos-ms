@@ -41,4 +41,11 @@ export interface FilaIngresos {
   montoNeto: number;
   pagosAcreditados: number;
 }
+/** HU44: un boleto anulado o reprogramado, con su motivo y quién lo hizo. */
+export interface FilaAnuladoReprogramado {
+  fecha: string; tipo: 'ANULADO' | 'REPROGRAMADO'; codigo: string; ruta: string; fechaHoraSalida: string; numeroAsiento: number;
+  cliente: string; vendedor: string; precio: number; motivo: string | null; responsable: string | null; reprogramadoA: string | null;
+}
+export interface AnuladosReprogramados { rango: Rango; filas: FilaAnuladoReprogramado[]; anulados: number; montoAnulado: number; reprogramados: number; }
+
 export interface IngresosPorPeriodo { rango: Rango; agrupacion: Agrupacion; filas: FilaIngresos[]; totales: FilaIngresos; }
