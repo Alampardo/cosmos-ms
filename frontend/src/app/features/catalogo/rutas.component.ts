@@ -1,5 +1,6 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
@@ -77,6 +78,15 @@ function ciudadesDistintas(g: AbstractControl): ValidationErrors | null {
   return o && d && o === d ? { mismaCiudad: 'El origen y el destino deben ser ciudades distintas.' } : null;
 }
 
+/** Ciudades que pueden ser destino de `origen`: de otro departamento y sin una ruta ya registrada desde ese origen. */
+function destinosValidos(ciudades: Ciudad[], rutas: Ruta[], idOrigen: number | null, idRutaEditada: number | null): Ciudad[] {
+  const origen = ciudades.find(c => c.idCiudad === idOrigen);
+  if (!origen) return [];
+  const ocupados = new Set(rutas.filter(r => r.idCiudadOrigen === origen.idCiudad && r.idRuta !== idRutaEditada)
+    .map(r => r.idCiudadDestino));
+  return ciudades.filter(c => c.idDepartamento !== origen.idDepartamento && !ocupados.has(c.idCiudad));
+}
+
 @Component({
   selector: 'app-ruta-form',
   imports: [ReactiveFormsModule, RouterLink, ErrorCampoComponent, AlertaComponent, EncabezadoComponent],
@@ -97,10 +107,13 @@ function ciudadesDistintas(g: AbstractControl): ValidationErrors | null {
           <label class="campo">
             <span>Destino</span>
             <select formControlName="idCiudadDestino">
-              <option [ngValue]="null" disabled>Seleccione…</option>
-              @for (c of ciudades(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }} ({{ c.departamento }})</option> }
+              <option [ngValue]="null" disabled>{{ origen() ? 'Seleccione…' : 'Primero elija el origen' }}</option>
+              @for (c of destinos(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }} ({{ c.departamento }})</option> }
             </select>
             <app-error-campo [control]="form.controls.idCiudadDestino" />
+            @if (origen() && !cargando() && destinos().length === 0) {
+              <small class="campo__error">Este origen ya tiene rutas hacia todas las ciudades de otros departamentos.</small>
+            }
             @if (form.errors?.['mismaCiudad'] && form.controls.idCiudadDestino.touched) {
               <small class="campo__error">{{ form.errors?.['mismaCiudad'] }}</small>
             }
@@ -127,6 +140,7 @@ function ciudadesDistintas(g: AbstractControl): ValidationErrors | null {
 export class RutaFormComponent extends PaginaFormulario {
   private readonly rutas = inject(RutasService);
   protected readonly ciudades = signal<Ciudad[]>([]);
+  private readonly rutasExistentes = signal<Ruta[]>([]);
 
   protected readonly form = inject(FormBuilder).group({
     idCiudadOrigen: [null as number | null, Validators.required],
@@ -136,12 +150,24 @@ export class RutaFormComponent extends PaginaFormulario {
     activo: [true]
   }, { validators: ciudadesDistintas });
 
+  protected readonly origen = toSignal(this.form.controls.idCiudadOrigen.valueChanges, { initialValue: null });
+  /** Solo ciudades de otro departamento y sin ruta ya registrada desde el origen elegido. */
+  protected readonly destinos = computed(() =>
+    destinosValidos(this.ciudades(), this.rutasExistentes(), this.origen(), this.id));
+
   constructor() {
     super();
-    this.cargar(forkJoin([inject(CiudadesService).listar(), this.id ? this.rutas.obtener(this.id) : of(null)]), ([ciudades, r]) => {
-      this.ciudades.set([...ciudades].sort((a, b) => a.nombre.localeCompare(b.nombre)));
-      if (r) this.form.patchValue(r);
+    // Al cambiar el origen, el destino elegido puede dejar de ser válido.
+    this.form.controls.idCiudadOrigen.valueChanges.subscribe(() => {
+      const d = this.form.controls.idCiudadDestino.value;
+      if (d !== null && !this.destinos().some(c => c.idCiudad === d)) this.form.controls.idCiudadDestino.setValue(null);
     });
+    this.cargar(forkJoin([inject(CiudadesService).listar(), this.rutas.listar(), this.id ? this.rutas.obtener(this.id) : of(null)]),
+      ([ciudades, rutas, r]) => {
+        this.ciudades.set([...ciudades].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+        this.rutasExistentes.set(rutas);
+        if (r) this.form.patchValue(r);
+      });
   }
 
   protected guardar(): void {

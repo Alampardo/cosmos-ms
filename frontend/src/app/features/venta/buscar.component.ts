@@ -3,11 +3,11 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin } from 'rxjs';
 import { mensajeDeError } from '../../core/http/api';
-import { Ciudad } from '../../core/models/catalogo';
+import { Ciudad, Ruta } from '../../core/models/catalogo';
 import { Pagina, Viaje } from '../../core/models/ventas';
-import { CiudadesService } from '../../core/services/catalogo.services';
+import { CiudadesService, RutasService } from '../../core/services/catalogo.services';
 import { ViajesService } from '../../core/services/ventas.services';
 import { IconoComponent } from '../../shared/icono.component';
 import { PaginadorServidorComponent } from '../../shared/paginador-servidor.component';
@@ -36,13 +36,13 @@ export const duracionTexto = (min: number): string => `${Math.floor(min / 60)} h
         <label class="campo"><span>Origen</span>
           <select formControlName="idOrigen">
             <option [ngValue]="null">Cualquier origen</option>
-            @for (c of ciudades(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }}</option> }
+            @for (c of origenes(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }}</option> }
           </select></label>
         <button type="button" class="btn btn--icono invertir" (click)="invertir()" aria-label="Invertir origen y destino" title="Invertir">⇄</button>
         <label class="campo"><span>Destino</span>
           <select formControlName="idDestino">
             <option [ngValue]="null">Cualquier destino</option>
-            @for (c of ciudades(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }}</option> }
+            @for (c of destinos(); track c.idCiudad) { <option [ngValue]="c.idCiudad">{{ c.nombre }}</option> }
           </select></label>
         <label class="campo"><span>Fecha de viaje</span><input type="date" formControlName="fecha" [min]="hoy" /></label>
         <button class="btn buscar"><app-icono nombre="buscar" /> Buscar</button>
@@ -122,6 +122,19 @@ export class BuscarViajeComponent {
   protected readonly base = baseDe(this.modo);
   protected readonly hoy = hoyIso();
   protected readonly ciudades = signal<Ciudad[]>([]);
+  private readonly rutas = signal<Ruta[]>([]);
+  private readonly origenSel = signal<number | null>(null);
+  /** Solo ciudades desde las que sale alguna ruta activa. */
+  protected readonly origenes = computed(() => {
+    const ids = new Set(this.rutas().map(r => r.idCiudadOrigen));
+    return this.ciudades().filter(c => ids.has(c.idCiudad));
+  });
+  /** Con origen elegido: solo los destinos con ruta activa desde él (nunca la misma ciudad). */
+  protected readonly destinos = computed(() => {
+    const o = this.origenSel();
+    const ids = new Set(this.rutas().filter(r => o === null || r.idCiudadOrigen === o).map(r => r.idCiudadDestino));
+    return this.ciudades().filter(c => ids.has(c.idCiudad));
+  });
   protected readonly resultado = signal<Pagina<Viaje> | null>(null);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -134,15 +147,24 @@ export class BuscarViajeComponent {
   });
 
   constructor() {
-    inject(CiudadesService).listar().subscribe({
-      next: c => this.ciudades.set([...c].sort((a, b) => a.nombre.localeCompare(b.nombre))),
+    forkJoin([inject(CiudadesService).listar(), inject(RutasService).listar()]).subscribe({
+      next: ([c, r]) => {
+        this.ciudades.set([...c].sort((a, b) => a.nombre.localeCompare(b.nombre)));
+        this.rutas.set(r.filter(x => x.activo));
+        this.ajustarDestino();
+      },
       error: e => this.error.set(mensajeDeError(e))
+    });
+    this.form.controls.idOrigen.valueChanges.pipe(takeUntilDestroyed()).subscribe(o => {
+      this.origenSel.set(o);
+      this.ajustarDestino();
     });
     // La búsqueda vive en la URL: al volver desde el plano se conserva (y se puede compartir el enlace).
     this.ruta.queryParamMap.pipe(takeUntilDestroyed()).subscribe(q => {
       const num = (k: string) => (q.get(k) ? Number(q.get(k)) : null);
       this.tamano = num('tamano') ?? 10;
       this.form.setValue({ idOrigen: num('origen'), idDestino: num('destino'), fecha: q.get('fecha') ?? this.hoy }, { emitEvent: false });
+      this.origenSel.set(num('origen'));
       this.consultar(num('pagina') ?? 1);
     });
   }
@@ -154,6 +176,14 @@ export class BuscarViajeComponent {
   protected invertir(): void {
     const { idOrigen, idDestino } = this.form.getRawValue();
     this.form.patchValue({ idOrigen: idDestino, idDestino: idOrigen });
+    this.ajustarDestino();
+  }
+
+  /** Si el destino elegido ya no tiene ruta desde el origen, se limpia. */
+  private ajustarDestino(): void {
+    const d = this.form.controls.idDestino.value;
+    if (d !== null && this.rutas().length && !this.destinos().some(c => c.idCiudad === d))
+      this.form.controls.idDestino.setValue(null);
   }
 
   protected duracion = (v: Viaje) => duracionTexto(minutosEntre(v.fechaHoraSalida, v.fechaHoraLlegada));

@@ -481,6 +481,9 @@ El asiento no tiene tipo ni precio propio, porque cada bus tiene un solo tipo.
 ## Reglas
 
 - Una ruta no puede tener la misma ciudad de origen y destino (400; además, CHECK en la base).
+- Los viajes son interdepartamentales: origen y destino deben estar en departamentos
+  distintos (400). El formulario de rutas solo ofrece como destino ciudades de otro
+  departamento que todavía no tengan ruta desde el origen elegido.
 - Un tramo origen→destino es único; ida y vuelta son dos rutas.
 - No se puede eliminar (409): un departamento con ciudades, una ciudad usada por rutas,
   una ruta con horarios o tarifas (desactívela con `activo: false`), ni un tipo de servicio

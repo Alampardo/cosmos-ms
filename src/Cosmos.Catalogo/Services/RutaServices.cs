@@ -49,10 +49,15 @@ public class RutaService(IRutaRepository repo, ICiudadRepository ciudades) : IRu
     {
         if (dto.IdCiudadOrigen == dto.IdCiudadDestino)
             throw new BadRequestException("La ciudad de origen y la de destino no pueden ser la misma.");
-        if (await ciudades.ObtenerPorIdAsync(dto.IdCiudadOrigen) is null)
-            throw new NotFoundException($"No existe la ciudad de origen {dto.IdCiudadOrigen}.");
-        if (await ciudades.ObtenerPorIdAsync(dto.IdCiudadDestino) is null)
-            throw new NotFoundException($"No existe la ciudad de destino {dto.IdCiudadDestino}.");
+        var origen = await ciudades.ObtenerPorIdAsync(dto.IdCiudadOrigen)
+            ?? throw new NotFoundException($"No existe la ciudad de origen {dto.IdCiudadOrigen}.");
+        var destino = await ciudades.ObtenerPorIdAsync(dto.IdCiudadDestino)
+            ?? throw new NotFoundException($"No existe la ciudad de destino {dto.IdCiudadDestino}.");
+        // Los viajes de la flota son interdepartamentales.
+        if (origen.IdDepartamento == destino.IdDepartamento)
+            throw new BadRequestException(
+                $"La ruta debe unir departamentos distintos: {origen.Nombre} y {destino.Nombre} " +
+                $"están en {origen.Departamento.Nombre}.");
         if (await repo.ExisteTramoAsync(dto.IdCiudadOrigen, dto.IdCiudadDestino, excluirId))
             throw new ConflictException("Ya existe una ruta con ese origen y destino.");
     }
