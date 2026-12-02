@@ -168,6 +168,22 @@ public class ConcurrenciaVentasTests(VentasFactory app, ITestOutputHelper salida
         Assert.Equal(HttpStatusCode.Forbidden, conf.StatusCode);
     }
 
+    [Fact]
+    public async Task Un_vendedor_sin_sucursal_no_puede_cobrar_en_efectivo()
+    {
+        var idViaje = await ProgramarViaje();
+        var sinSucursal = app.Vendedor(710, sucursal: null);
+        var reserva = await CrearReserva(sinSucursal, Reserva(idViaje, (1, "H-1")));
+        var idReserva = reserva.GetProperty("idReserva").GetInt32();
+
+        var conf = await sinSucursal.PostAsync($"/api/reservas/{idReserva}/confirmar", null);
+        Assert.Equal(HttpStatusCode.BadRequest, conf.StatusCode);
+        Assert.Contains("sucursal", await conf.Content.ReadAsStringAsync());
+        // La reserva sigue pendiente: un vendedor con sucursal puede cobrarla.
+        var ok = await app.Vendedor(711).PostAsync($"/api/reservas/{idReserva}/confirmar", null);
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+    }
+
     // =====================================================================
     //  Anulación, permisos y buses dados de baja
     // =====================================================================

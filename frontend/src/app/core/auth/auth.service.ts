@@ -17,6 +17,8 @@ export interface Sesion {
   roles: string[];
   /** Permisos tal como vienen en el token. Menú y guards se basan solo en esto. */
   permisos: string[];
+  /** Sucursal donde vende en ventanilla (claim "sucursal"); null si no tiene. */
+  sucursal: string | null;
 }
 
 export type MotivoCierre = 'manual' | 'expirada';
@@ -82,7 +84,8 @@ export class AuthService {
       nombre: c.nombre ?? c.username ?? '',
       email: c.email ?? '',
       roles: comoLista(c.role),
-      permisos: comoLista(c.permiso)
+      permisos: comoLista(c.permiso),
+      sucursal: c.sucursal || null
     };
   }
 

@@ -32,7 +32,10 @@ export const duracionTexto = (min: number): string => `${Math.floor(min / 60)} h
   template: `
     <div class="pagina">
       <app-encabezado [titulo]="modo === 'ventanilla' ? 'Venta en ventanilla' : 'Comprar pasajes'"
-                      [subtitulo]="modo === 'ventanilla' ? 'Cobro en efectivo: busque el viaje del cliente.' : 'Busque su viaje, elija sus asientos y pague con QR.'" />
+                      [subtitulo]="modo === 'ventanilla' ? (sucursal ? 'Cobro en efectivo en ' + sucursal + ': busque el viaje del cliente.' : 'Cobro en efectivo: busque el viaje del cliente.') : 'Busque su viaje, elija sus asientos y pague con QR.'" />
+      @if (modo === 'ventanilla' && !sucursal) {
+        <app-alerta mensaje="Su usuario no tiene sucursal asignada: puede reservar, pero no cobrar en efectivo. Pida a un administrador que se la asigne en Seguridad > Usuarios y vuelva a iniciar sesión." />
+      }
 
       <form class="tarjeta tarjeta__cuerpo busqueda" [formGroup]="form" (ngSubmit)="buscar()" novalidate>
         <label class="campo"><span>Origen</span>
@@ -65,6 +68,11 @@ export const duracionTexto = (min: number): string => `${Math.floor(min / 60)} h
               <div class="viaje__datos">
                 <span class="texto-2">{{ v.fechaHoraSalida | date: 'EEEE d MMM' | mayuscula }}@if (diaSiguiente(v)) { · llega {{ v.fechaHoraLlegada | date: 'EEE d' }} }</span>
                 <span><span class="insignia insignia--primaria">{{ v.tipoServicio }}</span> <span class="texto-3">Bus {{ v.busNumeroInterno }}</span></span>
+                @if (paradasDe(v); as ps) {
+                  <span class="viaje__paradas texto-3">Pasa por
+                    @for (p of ps; track p.nombre; let ultimo = $last) { {{ p.nombre }} <span class="mono">{{ p.hora | date: 'HH:mm' }}</span>@if (!ultimo) {,} }
+                  </span>
+                }
               </div>
               <div class="viaje__compra">
                 <div class="viaje__precio">
@@ -109,6 +117,7 @@ export const duracionTexto = (min: number): string => `${Math.floor(min / 60)} h
       &::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dotted var(--c-borde-fuerte); }
       span { position: relative; background: var(--c-superficie); padding: 0 .4rem; } }
     .viaje__datos { display: grid; gap: .35rem; font-size: .9rem; }
+    .viaje__paradas { font-size: .82rem; }
     .viaje__compra { display: flex; align-items: center; gap: 1rem; justify-content: flex-end; }
     .viaje__precio { text-align: right; strong { display: block; font-size: 1.25rem; color: var(--c-primario); } small { color: var(--c-texto-3); } }
     .libres { font-size: .82rem; font-weight: 600; color: var(--c-ok); white-space: nowrap; }
@@ -143,7 +152,10 @@ export class BuscarViajeComponent {
     const ids = new Set(this.rutas().filter(r => o === null || r.idCiudadOrigen === o).map(r => r.idCiudadDestino));
     return this.ciudades().filter(c => ids.has(c.idCiudad));
   });
+  /** Paradas de paso de cada ruta (informativas), por id de ruta. */
+  private readonly paradasPorRuta = computed(() => new Map(this.rutas().map(r => [r.idRuta, r.paradas])));
   protected readonly puedeProgramar = inject(AuthService).tiene(Permiso.ViajesProgramar);
+  protected readonly sucursal = inject(AuthService).usuario()?.sucursal ?? null;
   protected readonly resultado = signal<Pagina<Viaje> | null>(null);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -193,6 +205,14 @@ export class BuscarViajeComponent {
     const d = this.form.controls.idDestino.value;
     if (d !== null && this.rutas().length && !this.destinos().some(c => c.idCiudad === d))
       this.form.controls.idDestino.setValue(null);
+  }
+
+  /** Paradas del viaje con su hora estimada de paso (salida + minutos desde el origen). */
+  protected paradasDe(v: Viaje): { nombre: string; hora: Date }[] | null {
+    const ps = this.paradasPorRuta().get(v.idRuta);
+    if (!ps?.length) return null;
+    const salida = new Date(v.fechaHoraSalida).getTime();
+    return ps.map(p => ({ nombre: p.nombre, hora: new Date(salida + p.minutosDesdeOrigen * 60000) }));
   }
 
   protected duracion = (v: Viaje) => duracionTexto(minutosEntre(v.fechaHoraSalida, v.fechaHoraLlegada));

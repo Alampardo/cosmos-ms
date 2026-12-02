@@ -1,4 +1,5 @@
 using Cosmos.Ventas.DTOs;
+using Cosmos.Ventas.Exceptions;
 using Cosmos.Ventas.Models;
 using Cosmos.Ventas.Services;
 using Cosmos.Ventas.Services.Interfaces;
@@ -37,8 +38,15 @@ public class ReservasController(IReservaService reservas, IConfirmacionVentaServ
     /// La venta en línea no usa este endpoint: la confirma el evento pago.confirmado de Cosmos.Pagos.
     /// </summary>
     [HttpPost("{id:int}/confirmar"), Authorize(Policy = Politicas.ConfirmarDirecto)]
-    public async Task<ActionResult<VentaDto>> Confirmar(int id) =>
-        Ok(await confirmacion.ConfirmarAsync(id));
+    public async Task<ActionResult<VentaDto>> Confirmar(int id)
+    {
+        // El efectivo entra en una caja concreta: sin sucursal, la venta no se podría rendir ni reportar.
+        if (string.IsNullOrWhiteSpace(UsuarioActual.Desde(User).Sucursal))
+            throw new BadRequestException(
+                "Su usuario no tiene sucursal asignada y no puede cobrar en efectivo. " +
+                "Pida a un administrador que se la asigne en Seguridad > Usuarios y vuelva a iniciar sesión.");
+        return Ok(await confirmacion.ConfirmarAsync(id));
+    }
 }
 
 [ApiController]

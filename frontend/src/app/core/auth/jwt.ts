@@ -8,6 +8,8 @@ export interface ClaimsCosmos {
   role?: string | string[];
   /** Igual que role: string o arreglo de códigos de permiso. */
   permiso?: string | string[];
+  /** Sucursal donde vende en ventanilla (solo si el usuario tiene una). */
+  sucursal?: string;
   /** Vencimiento, en segundos desde 1970 (UTC). */
   exp: number;
 }

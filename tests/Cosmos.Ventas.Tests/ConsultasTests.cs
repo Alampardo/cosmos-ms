@@ -139,7 +139,7 @@ public class ConsultasTests(VentasFactory app)
             .Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.Equal(HttpStatusCode.Forbidden, (await sinPermiso.PostAsync($"/api/reservas/{r.GetProperty("idReserva").GetInt32()}/confirmar", null)).StatusCode);
 
-        var conPermiso = app.Cliente(3501, "cajero3501", ["CAJERO"], ["VENTAS_CREAR", "VENTAS_EFECTIVO"]);
+        var conPermiso = app.Cliente(3501, "cajero3501", ["CAJERO"], ["VENTAS_CREAR", "VENTAS_EFECTIVO"], sucursal: "Terminal Cochabamba");
         Assert.Equal(HttpStatusCode.OK, (await conPermiso.PostAsync($"/api/reservas/{r.GetProperty("idReserva").GetInt32()}/confirmar", null)).StatusCode);
     }
 

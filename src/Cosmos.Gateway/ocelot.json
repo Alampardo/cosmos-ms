@@ -94,6 +94,18 @@
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     },
     {
+      "UpstreamPathTemplate": "/api/sucursales",
+      "DownstreamPathTemplate": "/api/sucursales", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/sucursales/{id}",
+      "DownstreamPathTemplate": "/api/sucursales/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
       "UpstreamPathTemplate": "/api/rutas",
       "DownstreamPathTemplate": "/api/rutas", "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "catalogo", "Port": 0 } ],

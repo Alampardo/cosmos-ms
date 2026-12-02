@@ -10,7 +10,11 @@ public record RutaDto(
     string Destino,
     decimal DistanciaKm,
     int TiempoEstimadoMin,
-    bool Activo);
+    bool Activo,
+    List<ParadaDto> Paradas);
+
+/// <summary>Parada de paso (informativa): por dónde pasa el bus y a cuánto de la salida.</summary>
+public record ParadaDto(int Orden, string Nombre, int MinutosDesdeOrigen);
 
 public class RutaSaveDto
 {
@@ -19,6 +23,19 @@ public class RutaSaveDto
     [Required, Range(0.1, 99999.9)] public decimal DistanciaKm { get; set; }
     [Required, Range(1, 10080)] public int TiempoEstimadoMin { get; set; }
     public bool Activo { get; set; } = true;
+    /// <summary>
+    /// Paradas de paso, en cualquier orden (se ordenan por minutos). Null = no se tocan (clientes que no
+    /// las conocen); lista vacía = la ruta queda sin paradas.
+    /// </summary>
+    [MaxLength(RutaSaveDto.MaxParadas)] public List<ParadaSaveDto>? Paradas { get; set; }
+
+    public const int MaxParadas = 15;
+}
+
+public class ParadaSaveDto
+{
+    [Required, MinLength(2), MaxLength(80)] public string Nombre { get; set; } = null!;
+    [Required, Range(1, 10079)] public int MinutosDesdeOrigen { get; set; }
 }
 
 public record HorarioDto(

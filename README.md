@@ -300,8 +300,13 @@ Dos partes: la administración (catálogo y seguridad) y el flujo completo de ve
     sugerencias) y el tercero la agrupación por día, semana o mes.
   - Tabla con fila de **Total**, y **Exportar CSV** con las mismas columnas que se ven en pantalla.
   - El CSV está pensado para Excel en español: BOM UTF-8, separador `;` y coma decimal.
-- **Sucursal del usuario.** El formulario de usuario tiene el campo *Sucursal* (opcional), que sugiere
-  las ya usadas para que no se escriban de dos formas. El listado la muestra junto al nombre.
+- **Sucursal del usuario.** En el formulario de usuario la sucursal se elige de una lista (las activas
+  de Catálogo > Sucursales). Es obligatoria si los roles elegidos dan `VENTAS_EFECTIVO`; para un pasajero
+  es opcional. El listado la muestra junto al nombre, y la venta en ventanilla dice en qué sucursal
+  se está cobrando (si el usuario no tiene, lo avisa y no deja confirmar el cobro).
+- **Paradas de ruta.** El formulario de rutas tiene un editor de *paradas de paso* (localidad y minutos
+  desde la salida). El listado de rutas y la búsqueda de viajes muestran "Pasa por …"; la búsqueda
+  agrega la hora estimada de paso de cada parada.
 - **Diseño propio** (`src/styles.scss`, sin librerías de UI). En pantallas angostas el menú pasa a
   panel deslizable y las tablas se muestran como tarjetas.
 
@@ -474,9 +479,15 @@ por usuario, una fila por cada (rol, permiso) con su estado `concedido`. Por eso
 HS256, claims: `sub` (id_usuario), `email`, `username`, `nombre`, `role` (uno por rol),
 `permiso` (uno por código) y `sucursal` (solo si el usuario tiene una).
 
-**Sucursal.** `usuario.sucursal` (opcional, hasta 80 caracteres) es la terminal donde vende un usuario
+**Sucursal.** `usuario.sucursal` (hasta 80 caracteres) es la terminal donde vende un usuario
 de ventanilla.
+- Es el **nombre** de una sucursal del catálogo (`GET /api/sucursales`). Seguridad guarda el nombre y no
+  el id porque viaja en el token y Ventas lo copia en cada venta; por eso en Catálogo el nombre de una
+  sucursal no se cambia y no se borra (se desactiva).
 - Se carga al crear o editar el usuario y viaja en el claim `sucursal`.
+- **Sin sucursal no se cobra en efectivo:** `POST /api/reservas/{id}/confirmar` responde 400 si el token no
+  trae sucursal. El efectivo entra en una caja concreta, y el reporte por sucursal lo necesita. El admin
+  que se crea al arrancar recibe `Terminal Santa Cruz` (configurable con `SeedAdmin:Sucursal`).
 - Ventas la copia en la reserva y en la venta. Así el reporte agrupa por la sucursal *del momento de la
   venta*, aunque después el vendedor cambie de terminal.
 - Las ventas sin sucursal (compras en línea) se informan como "En línea". `Jwt:Key`, `Issuer` y `Audience` deben ser idénticos en
@@ -518,6 +529,16 @@ El asiento no tiene tipo ni precio propio, porque cada bus tiene un solo tipo.
   distintos (400). El formulario de rutas solo ofrece como destino ciudades de otro
   departamento que todavía no tengan ruta desde el origen elegido.
 - Un tramo origen→destino es único; ida y vuelta son dos rutas.
+- **Paradas de paso** (`ruta_parada`): informativas, se vende de punta a punta. Cada una tiene nombre y
+  minutos desde la salida; se ordenan por los minutos (`orden` lo asigna el servicio). Hasta 15 por
+  ruta, nombres sin repetir (sin distinguir mayúsculas), distintos del origen y el destino, y minutos
+  distintos entre 1 y el tiempo de la ruta menos uno (400). Si se acorta el viaje y una parada queda
+  fuera, también 400. Van dentro de la ruta: `GET /api/rutas` las devuelve y `PUT` las reemplaza; si el
+  `PUT` no trae `paradas`, se conservan (para clientes que no las conocen).
+- **Sucursales** (`/api/sucursales`): terminal u oficina de venta, con ciudad y dirección opcional.
+  Cualquier usuario autenticado las lista (`?soloActivas=true` para las asignables); crear y editar
+  exige `CATALOGO_GESTIONAR`. El nombre es único y **no se cambia** (400): los usuarios y las ventas
+  guardan el nombre. No hay `DELETE`: se desactivan. Una ciudad con sucursales no se puede borrar (409).
 - No se puede eliminar (409): un departamento con ciudades, una ciudad usada por rutas,
   una ruta con horarios o tarifas (desactívela con `activo: false`), ni un tipo de servicio
   usado por buses o tarifas.
@@ -535,6 +556,22 @@ El asiento no tiene tipo ni precio propio, porque cada bus tiene un solo tipo.
   acepta buses inactivos para viajes nuevos, y los viajes ya programados no se ven afectados
   porque copiaron el plano al crearse. Como la fila del bus sigue existiendo, su tipo de
   servicio sigue "en uso" y no puede borrarse.
+
+## Bases ya creadas: migración del 2026-12-02
+
+Las tablas `sucursal` y `ruta_parada` están en `db/db_cosmos_catalogo.sql` para bases nuevas. Para una
+base que ya existe (XAMPP o el volumen de Docker), sin perder datos:
+
+```powershell
+# Docker
+Get-Content db\migraciones\2026-12-02_sucursales_paradas.sql | docker compose exec -T mariadb sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --default-character-set=utf8mb4'
+# XAMPP
+Get-Content db\migraciones\2026-12-02_sucursales_paradas.sql | mysql -uroot --default-character-set=utf8mb4
+```
+
+Se puede ejecutar más de una vez: no duplica tablas ni datos. Carga una sucursal por ciudad
+(`Terminal Santa Cruz`, `Terminal Cochabamba`, …) y paradas aproximadas en algunas rutas.
+Después, asigne una sucursal a cada vendedor en Seguridad > Usuarios y que vuelva a iniciar sesión.
 
 ## Datos de prueba
 

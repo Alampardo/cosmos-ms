@@ -11,6 +11,14 @@ public interface IDepartamentoService
     Task EliminarAsync(int id);
 }
 
+public interface ISucursalService
+{
+    Task<List<SucursalDto>> ListarAsync(bool soloActivas);
+    Task<SucursalDto> ObtenerAsync(int id);
+    Task<SucursalDto> CrearAsync(SucursalSaveDto dto);
+    Task<SucursalDto> ActualizarAsync(int id, SucursalSaveDto dto);
+}
+
 public interface ICiudadService
 {
     Task<List<CiudadDto>> ListarAsync(int? idDepartamento);

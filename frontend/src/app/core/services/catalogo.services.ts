@@ -3,7 +3,7 @@ import { Observable } from 'rxjs';
 import { RecursoApi } from '../http/recurso-api';
 import {
   Bus, BusGuardar, Ciudad, CiudadGuardar, Departamento, Horario, HorarioGuardar, Plano, PlanoGuardar,
-  Ruta, RutaGuardar, Tarifa, TarifaGuardar, TipoServicio, TipoServicioGuardar
+  Ruta, RutaGuardar, Sucursal, SucursalGuardar, Tarifa, TarifaGuardar, TipoServicio, TipoServicioGuardar
 } from '../models/catalogo';
 
 /** Un servicio por recurso de Cosmos.Catalogo, siempre a través del gateway. */
@@ -16,6 +16,16 @@ export class DepartamentosService extends RecursoApi<Departamento, { nombre: str
 @Injectable({ providedIn: 'root' })
 export class CiudadesService extends RecursoApi<Ciudad, CiudadGuardar> {
   constructor() { super('/api/ciudades'); }
+}
+
+@Injectable({ providedIn: 'root' })
+export class SucursalesService extends RecursoApi<Sucursal, SucursalGuardar> {
+  constructor() { super('/api/sucursales'); }
+
+  /** Las que se pueden asignar a un usuario. */
+  activas(): Observable<Sucursal[]> {
+    return this.http.get<Sucursal[]>(this.url(''), { params: { soloActivas: true } });
+  }
 }
 
 @Injectable({ providedIn: 'root' })

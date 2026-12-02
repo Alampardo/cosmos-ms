@@ -36,6 +36,8 @@ public static class DbSeeder
                 Email = cfg["Email"] ?? "admin@flotacosmos.bo",
                 Username = cfg["Username"] ?? "admin",
                 PasswordHash = sp.GetRequiredService<IPasswordHasher>().Hash(cfg["Password"] ?? "Admin123*"),
+                // Una de las sucursales del catálogo: sin sucursal no se puede cobrar en efectivo en ventanilla.
+                Sucursal = cfg["Sucursal"] ?? "Terminal Santa Cruz",
             };
             foreach (var rp in rolAdmin.RolPermisos)
                 admin.RolPermisoUsuarios.Add(new RolPermisoUsuario { IdRolPermiso = rp.IdRolPermiso });

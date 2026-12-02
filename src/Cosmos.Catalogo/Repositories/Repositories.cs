@@ -41,14 +41,29 @@ public class CiudadRepository(CatalogoDbContext db) : RepositoryBase<Ciudad>(db)
     public Task<bool> ExisteAsync(int idDepartamento, string nombre, int? excluirId = null) =>
         Db.Ciudades.AnyAsync(c => c.IdDepartamento == idDepartamento && c.Nombre == nombre && c.IdCiudad != excluirId);
 
-    public Task<bool> EnUsoAsync(int id) =>
-        Db.Rutas.AnyAsync(r => r.IdCiudadOrigen == id || r.IdCiudadDestino == id);
+    public async Task<string?> EnUsoAsync(int id) =>
+        await Db.Rutas.AnyAsync(r => r.IdCiudadOrigen == id || r.IdCiudadDestino == id) ? "ruta"
+        : await Db.Sucursales.AnyAsync(s => s.IdCiudad == id) ? "sucursal"
+        : null;
+}
+
+public class SucursalRepository(CatalogoDbContext db) : RepositoryBase<Sucursal>(db), ISucursalRepository
+{
+    private IQueryable<Sucursal> ConCiudad() => Db.Sucursales.Include(s => s.Ciudad).ThenInclude(c => c.Departamento);
+
+    public Task<List<Sucursal>> ListarAsync(bool soloActivas) =>
+        ConCiudad().AsNoTracking().Where(s => !soloActivas || s.Activo).OrderBy(s => s.Nombre).ToListAsync();
+
+    public Task<Sucursal?> ObtenerPorIdAsync(int id) => ConCiudad().FirstOrDefaultAsync(s => s.IdSucursal == id);
+
+    public Task<bool> ExisteNombreAsync(string nombre, int? excluirId = null) =>
+        Db.Sucursales.AnyAsync(s => s.Nombre == nombre && s.IdSucursal != excluirId);
 }
 
 public class RutaRepository(CatalogoDbContext db) : RepositoryBase<Ruta>(db), IRutaRepository
 {
     private IQueryable<Ruta> ConCiudades() =>
-        Db.Rutas.Include(r => r.CiudadOrigen).Include(r => r.CiudadDestino);
+        Db.Rutas.Include(r => r.CiudadOrigen).Include(r => r.CiudadDestino).Include(r => r.Paradas);
 
     public Task<List<Ruta>> ListarAsync(int? idOrigen, int? idDestino) =>
         ConCiudades().AsNoTracking()

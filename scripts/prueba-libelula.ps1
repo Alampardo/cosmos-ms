@@ -53,7 +53,9 @@ $ciudades = @((Api GET "$Gateway/api/ciudades" $adm).D)
 $origen = $ciudades | Where-Object { $_.nombre -eq 'Santa Cruz de la Sierra' } | Select-Object -First 1
 $destino = $ciudades | Where-Object { $_.nombre -eq $NombreCiudad } | Select-Object -First 1
 if (-not $destino) {
-    $destino = Exigir (Api POST "$Gateway/api/ciudades" $adm @{ idDepartamento = $origen.idDepartamento; nombre = $NombreCiudad }) 201 'Crear la ciudad de prueba'
+    # Las rutas deben unir departamentos distintos: la ciudad de prueba va en otro departamento.
+    $otroDepto = ($ciudades | Where-Object { $_.idDepartamento -ne $origen.idDepartamento } | Select-Object -First 1).idDepartamento
+    $destino = Exigir (Api POST "$Gateway/api/ciudades" $adm @{ idDepartamento = $otroDepto; nombre = $NombreCiudad }) 201 'Crear la ciudad de prueba'
 }
 
 $ruta = @((Api GET "$Gateway/api/rutas" $adm).D) | Where-Object { $_.idCiudadOrigen -eq $origen.idCiudad -and $_.idCiudadDestino -eq $destino.idCiudad } | Select-Object -First 1
