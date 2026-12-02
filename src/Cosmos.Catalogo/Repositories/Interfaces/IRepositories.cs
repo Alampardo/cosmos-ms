@@ -23,8 +23,15 @@ public interface ICiudadRepository : IRepository<Ciudad>
     Task<List<Ciudad>> ListarAsync(int? idDepartamento);
     Task<Ciudad?> ObtenerPorIdAsync(int id);
     Task<bool> ExisteAsync(int idDepartamento, string nombre, int? excluirId = null);
-    /// <summary>True si es origen o destino de alguna ruta.</summary>
-    Task<bool> EnUsoAsync(int id);
+    /// <summary>Qué la usa: "ruta" si es origen o destino de alguna, "sucursal" si alguna está en ella; null si nada.</summary>
+    Task<string?> EnUsoAsync(int id);
+}
+
+public interface ISucursalRepository : IRepository<Sucursal>
+{
+    Task<List<Sucursal>> ListarAsync(bool soloActivas);
+    Task<Sucursal?> ObtenerPorIdAsync(int id);
+    Task<bool> ExisteNombreAsync(string nombre, int? excluirId = null);
 }
 
 public interface IRutaRepository : IRepository<Ruta>

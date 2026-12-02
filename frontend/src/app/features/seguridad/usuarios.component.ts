@@ -1,11 +1,13 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize, forkJoin, of, switchMap } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { mensajeDeError } from '../../core/http/api';
 import { Rol, Usuario } from '../../core/models/seguridad';
+import { Permiso } from '../../core/permisos';
+import { SucursalesService } from '../../core/services/catalogo.services';
 import { RolesService, UsuariosService } from '../../core/services/seguridad.services';
 import { BuscadorComponent, PaginadorComponent } from '../../shared/barra-listado.component';
 import { ErrorCampoComponent } from '../../shared/error-campo.component';
@@ -101,10 +103,17 @@ function clavesIguales(g: AbstractControl): ValidationErrors | null {
           <label class="campo"><span>CI <span class="opcional">(opcional)</span></span><input formControlName="ci" maxlength="20" /><app-error-campo [control]="form.controls.ci" /></label>
           <label class="campo"><span>Correo electrónico</span><input type="email" formControlName="email" maxlength="150" autocomplete="off" /><app-error-campo [control]="form.controls.email" /></label>
           <label class="campo"><span>Nombre de usuario</span><input formControlName="username" maxlength="50" autocomplete="off" class="mono" /><app-error-campo [control]="form.controls.username" /></label>
-          <label class="campo"><span>Sucursal <span class="opcional">(opcional)</span></span>
-            <input formControlName="sucursal" maxlength="80" list="sucursales" placeholder="Terminal donde vende en ventanilla" />
-            <datalist id="sucursales">@for (s of sucursales(); track s) { <option [value]="s"></option> }</datalist>
-            <app-error-campo [control]="form.controls.sucursal" /></label>
+          <label class="campo"><span>Sucursal @if (!cobraEfectivo()) { <span class="opcional">(opcional)</span> }</span>
+            <select formControlName="sucursal">
+              <option value="">{{ cobraEfectivo() ? 'Seleccione…' : 'Sin sucursal' }}</option>
+              @for (s of sucursales(); track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+            @if (faltaSucursal()) {
+              <small class="campo__error">Con estos roles cobra en efectivo en ventanilla: elija la sucursal donde vende.</small>
+            } @else {
+              <small class="campo__ayuda">Las sucursales se administran en Catálogo &gt; Sucursales.</small>
+            }
+          </label>
         </div>
 
         @if (!esEdicion) {
@@ -156,9 +165,15 @@ export class UsuarioFormComponent extends PaginaFormulario {
   private readonly usuarios = inject(UsuariosService);
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly roles = signal<Rol[]>([]);
-  /** Sucursales ya usadas por otros usuarios (sugerencias, para no escribirlas distinto). */
+  /** Sucursales activas del catálogo (más la actual del usuario, si se desactivó). */
   protected readonly sucursales = signal<string[]>([]);
   protected readonly seleccion = signal(new Set<number>());
+  /** Algún rol elegido da VENTAS_EFECTIVO: entonces la sucursal es obligatoria (sin ella Ventas no cobra). */
+  protected readonly cobraEfectivo = computed(() =>
+    this.roles().some(r => this.seleccion().has(r.idRol) && r.permisos.some(p => p.codigo === Permiso.VentasEfectivo)));
+  private readonly sucursalElegida = signal('');
+  protected readonly faltaSucursal = computed(() => this.cobraEfectivo() && !this.sucursalElegida() && this.intentoGuardar());
+  private readonly intentoGuardar = signal(false);
   private rolesOriginales = new Set<string>();
 
   protected readonly form = this.fb.group({
@@ -185,9 +200,12 @@ export class UsuarioFormComponent extends PaginaFormulario {
   constructor() {
     super();
     if (this.esEdicion) this.form.controls.claves.disable(); // la contraseña se cambia aparte
-    this.cargar(forkJoin([inject(RolesService).listar(), this.id ? this.usuarios.obtener(this.id) : of(null), this.usuarios.listar()]), ([roles, u, todos]) => {
+    this.form.controls.sucursal.valueChanges.subscribe(v => this.sucursalElegida.set(v));
+    this.cargar(forkJoin([inject(RolesService).listar(), this.id ? this.usuarios.obtener(this.id) : of(null), inject(SucursalesService).activas()]), ([roles, u, activas]) => {
       this.roles.set(roles);
-      this.sucursales.set([...new Set(todos.map(x => x.sucursal).filter((s): s is string => !!s))].sort());
+      const nombres = activas.map(x => x.nombre);
+      if (u?.sucursal && !nombres.includes(u.sucursal)) nombres.push(u.sucursal);
+      this.sucursales.set(nombres.sort((a, b) => a.localeCompare(b)));
       if (u) {
         this.form.patchValue({ ...u, ci: u.ci ?? '', sucursal: u.sucursal ?? '' });
         this.rolesOriginales = new Set(u.roles);
@@ -203,6 +221,11 @@ export class UsuarioFormComponent extends PaginaFormulario {
   }
 
   protected guardar(): void {
+    this.intentoGuardar.set(true);
+    if (this.cobraEfectivo() && !this.form.controls.sucursal.value) {
+      this.form.markAllAsTouched();
+      return;
+    }
     const v = this.form.getRawValue();
     const datos = { nombre: v.nombre.trim(), apellido: v.apellido.trim(), ci: vacioANull(v.ci), email: v.email.trim(), username: v.username.trim(),
       sucursal: vacioANull(v.sucursal) };

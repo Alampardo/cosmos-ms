@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { mensajeDeError } from '../../core/http/api';
 import { Reserva } from '../../core/models/ventas';
 import { ReservasService } from '../../core/services/ventas.services';
@@ -28,7 +29,12 @@ import { ResumenReservaComponent } from './resumen-reserva.component';
             <div class="reloj" [class.reloj--urgente]="cuenta.segundos() <= 120" role="timer">
               Reserva vigente por <strong>{{ cuenta.texto() }}</strong>
             </div>
-            <button class="btn confirmar" (click)="confirmar(r)" [disabled]="confirmando() || cuenta.vencida()">
+            @if (sucursal) {
+              <span class="texto-2">Caja: <strong>{{ sucursal }}</strong></span>
+            } @else {
+              <p class="campo__error" role="alert">Su usuario no tiene sucursal asignada y no puede cobrar en efectivo. Pida a un administrador que se la asigne en Seguridad &gt; Usuarios y vuelva a iniciar sesión.</p>
+            }
+            <button class="btn confirmar" (click)="confirmar(r)" [disabled]="confirmando() || cuenta.vencida() || !sucursal">
               {{ confirmando() ? 'Emitiendo boletos…' : 'Cobré en efectivo: confirmar la venta' }}
             </button>
             <button class="btn btn--fantasma" (click)="cancelar()" [disabled]="confirmando()">Cancelar la reserva</button>
@@ -59,6 +65,8 @@ export class CobroComponent {
   private readonly idReserva = Number(this.ruta.snapshot.paramMap.get('idReserva'));
   protected readonly reserva = signal<Reserva | null>(null);
   protected readonly confirmando = signal(false);
+  /** Caja donde entra el efectivo (claim "sucursal"). Sin ella, Ventas rechaza la confirmación. */
+  protected readonly sucursal = inject(AuthService).usuario()?.sucursal ?? null;
   protected readonly error = signal<string | null>(null);
   protected readonly cuenta = new CuentaRegresiva(() => this.irAlResultado());
 

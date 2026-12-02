@@ -12,7 +12,11 @@ public static class Mapeos
 
     public static RutaDto ToDto(this Ruta r) => new(
         r.IdRuta, r.IdCiudadOrigen, r.CiudadOrigen.Nombre, r.IdCiudadDestino, r.CiudadDestino.Nombre,
-        r.DistanciaKm, r.TiempoEstimadoMin, r.Activo);
+        r.DistanciaKm, r.TiempoEstimadoMin, r.Activo,
+        r.Paradas.OrderBy(p => p.Orden).Select(p => new ParadaDto(p.Orden, p.Nombre, p.MinutosDesdeOrigen)).ToList());
+
+    public static SucursalDto ToDto(this Sucursal s) => new(
+        s.IdSucursal, s.Nombre, s.IdCiudad, s.Ciudad.Nombre, s.Ciudad.Departamento.Nombre, s.Direccion, s.Activo);
 
     public static HorarioDto ToDto(this Horario h)
     {

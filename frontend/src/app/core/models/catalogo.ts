@@ -17,6 +17,13 @@ export interface CiudadGuardar {
   nombre: string;
 }
 
+/** Parada de paso (informativa): no se vende hasta ella. */
+export interface Parada {
+  orden: number;
+  nombre: string;
+  minutosDesdeOrigen: number;
+}
+
 export interface Ruta {
   idRuta: number;
   idCiudadOrigen: number;
@@ -26,6 +33,7 @@ export interface Ruta {
   distanciaKm: number;
   tiempoEstimadoMin: number;
   activo: boolean;
+  paradas: Parada[];
 }
 
 export interface RutaGuardar {
@@ -33,6 +41,26 @@ export interface RutaGuardar {
   idCiudadDestino: number;
   distanciaKm: number;
   tiempoEstimadoMin: number;
+  activo: boolean;
+  /** Se ordenan por minutos en el servidor. Si se omite, la ruta conserva las que tenía. */
+  paradas?: { nombre: string; minutosDesdeOrigen: number }[];
+}
+
+/** Terminal u oficina de venta. Su nombre no cambia: lo guardan los usuarios y las ventas. */
+export interface Sucursal {
+  idSucursal: number;
+  nombre: string;
+  idCiudad: number;
+  ciudad: string;
+  departamento: string;
+  direccion: string | null;
+  activo: boolean;
+}
+
+export interface SucursalGuardar {
+  nombre: string;
+  idCiudad: number;
+  direccion: string | null;
   activo: boolean;
 }
 

@@ -28,6 +28,7 @@ const TRAZOS: Record<string, string> = {
   volver: 'M10 6l-6 6 6 6M4 12h16',
   descargar: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   boleto: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 5v12',
+  tienda: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-5h6v5',
   caja: 'M3 7h18v12H3zM3 11h18M8 15h3',
   lista: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   candado: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',

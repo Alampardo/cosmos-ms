@@ -70,8 +70,8 @@ public class VentasFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public HttpClient Admin() => Cliente(1, "admin", ["ADMIN"],
         ["CATALOGO_GESTIONAR", "VIAJES_PROGRAMAR", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_ANULAR", "VENTAS_EFECTIVO", "PAGOS_REGISTRAR"]);
 
-    public HttpClient Vendedor(int id) => Cliente(id, $"vendedor{id}", ["VENDEDOR"],
-        ["CATALOGO_VER", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_EFECTIVO", "PAGOS_REGISTRAR"]);
+    public HttpClient Vendedor(int id, string? sucursal = "Terminal Santa Cruz") => Cliente(id, $"vendedor{id}", ["VENDEDOR"],
+        ["CATALOGO_VER", "VENTAS_CREAR", "VENTAS_VER", "VENTAS_EFECTIVO", "PAGOS_REGISTRAR"], sucursal);
 
     public HttpClient Pasajero(int id) => Cliente(id, $"pasajero{id}", ["PASAJERO"],
         ["CATALOGO_VER", "VENTAS_CREAR", "PAGOS_REGISTRAR"]);

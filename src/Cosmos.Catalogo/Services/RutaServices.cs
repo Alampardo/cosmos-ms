@@ -15,9 +15,9 @@ public class RutaService(IRutaRepository repo, ICiudadRepository ciudades) : IRu
 
     public async Task<RutaDto> CrearAsync(RutaSaveDto dto)
     {
-        await Validar(dto, null);
+        var paradas = await Validar(dto, null, []);
         var r = new Ruta();
-        Copiar(dto, r);
+        Copiar(dto, r, paradas);
         await repo.AgregarAsync(r);
         await repo.GuardarCambiosAsync();
         return (await Buscar(r.IdRuta)).ToDto();
@@ -26,8 +26,8 @@ public class RutaService(IRutaRepository repo, ICiudadRepository ciudades) : IRu
     public async Task<RutaDto> ActualizarAsync(int id, RutaSaveDto dto)
     {
         var r = await Buscar(id);
-        await Validar(dto, id);
-        Copiar(dto, r);
+        var paradas = await Validar(dto, id, r.Paradas);
+        Copiar(dto, r, paradas);
         await repo.GuardarCambiosAsync();
         return (await Buscar(id)).ToDto();
     }
@@ -45,7 +45,8 @@ public class RutaService(IRutaRepository repo, ICiudadRepository ciudades) : IRu
         await repo.GuardarCambiosAsync();
     }
 
-    private async Task Validar(RutaSaveDto dto, int? excluirId)
+    /// <summary>Valida la ruta y devuelve sus paradas ya ordenadas (las del DTO o, si no vinieron, las actuales).</summary>
+    private async Task<List<RutaParada>> Validar(RutaSaveDto dto, int? excluirId, IEnumerable<RutaParada> actuales)
     {
         if (dto.IdCiudadOrigen == dto.IdCiudadDestino)
             throw new BadRequestException("La ciudad de origen y la de destino no pueden ser la misma.");
@@ -60,10 +61,54 @@ public class RutaService(IRutaRepository repo, ICiudadRepository ciudades) : IRu
                 $"están en {origen.Departamento.Nombre}.");
         if (await repo.ExisteTramoAsync(dto.IdCiudadOrigen, dto.IdCiudadDestino, excluirId))
             throw new ConflictException("Ya existe una ruta con ese origen y destino.");
+        return ValidarParadas(dto, origen.Nombre, destino.Nombre, actuales);
     }
 
-    private static void Copiar(RutaSaveDto dto, Ruta r)
+    /// <summary>
+    /// Paradas de paso: nombre único (sin distinguir mayúsculas), distinto del origen y el destino, y
+    /// minutos distintos entre 1 y el tiempo de la ruta. Se numeran por los minutos.
+    /// </summary>
+    private static List<RutaParada> ValidarParadas(RutaSaveDto dto, string origen, string destino, IEnumerable<RutaParada> actuales)
     {
+        var paradas = dto.Paradas is null
+            ? actuales.Select(p => (p.Nombre, p.MinutosDesdeOrigen)).ToList()
+            : dto.Paradas.Select(p => (Nombre: string.Join(' ', (p.Nombre ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)), p.MinutosDesdeOrigen)).ToList();
+
+        if (paradas.Count > RutaSaveDto.MaxParadas)
+            throw new BadRequestException($"Una ruta admite hasta {RutaSaveDto.MaxParadas} paradas.");
+        var nombres = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        var minutos = new HashSet<int>();
+        foreach (var (nombre, min) in paradas)
+        {
+            if (nombre.Length < 2)
+                throw new BadRequestException("Cada parada necesita un nombre.");
+            if (string.Equals(nombre, origen, StringComparison.CurrentCultureIgnoreCase) || string.Equals(nombre, destino, StringComparison.CurrentCultureIgnoreCase))
+                throw new BadRequestException($"'{nombre}' es el origen o el destino de la ruta, no una parada.");
+            if (!nombres.Add(nombre))
+                throw new BadRequestException($"La parada '{nombre}' está repetida.");
+            if (min < 1 || min >= dto.TiempoEstimadoMin)
+                throw new BadRequestException(
+                    $"La parada '{nombre}' tiene que estar entre 1 y {dto.TiempoEstimadoMin - 1} minutos de la salida " +
+                    $"(el viaje dura {dto.TiempoEstimadoMin} min).");
+            if (!minutos.Add(min))
+                throw new BadRequestException($"Dos paradas no pueden estar a los mismos {min} minutos de la salida.");
+        }
+        return paradas.OrderBy(p => p.MinutosDesdeOrigen)
+            .Select((p, i) => new RutaParada { Orden = (byte)(i + 1), Nombre = p.Nombre, MinutosDesdeOrigen = p.MinutosDesdeOrigen })
+            .ToList();
+    }
+
+    private static void Copiar(RutaSaveDto dto, Ruta r, List<RutaParada> paradas)
+    {
+        // Se reemplazan solo si cambian, para no borrar y reinsertar las mismas filas en cada edición.
+        var iguales = r.Paradas.Count == paradas.Count && r.Paradas.OrderBy(p => p.Orden)
+            .Zip(paradas, (a, b) => a.Orden == b.Orden && a.Nombre == b.Nombre && a.MinutosDesdeOrigen == b.MinutosDesdeOrigen).All(x => x);
+        if (!iguales)
+        {
+            r.Paradas.Clear();
+            r.Paradas.AddRange(paradas);
+        }
+
         r.IdCiudadOrigen = dto.IdCiudadOrigen;
         r.IdCiudadDestino = dto.IdCiudadDestino;
         r.DistanciaKm = dto.DistanciaKm;

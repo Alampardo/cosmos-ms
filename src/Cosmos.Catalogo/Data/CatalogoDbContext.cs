@@ -11,7 +11,9 @@ public class CatalogoDbContext(DbContextOptions<CatalogoDbContext> options) : Db
 {
     public DbSet<Departamento> Departamentos => Set<Departamento>();
     public DbSet<Ciudad> Ciudades => Set<Ciudad>();
+    public DbSet<Sucursal> Sucursales => Set<Sucursal>();
     public DbSet<Ruta> Rutas => Set<Ruta>();
+    public DbSet<RutaParada> Paradas => Set<RutaParada>();
     public DbSet<Horario> Horarios => Set<Horario>();
     public DbSet<TipoServicio> TiposServicio => Set<TipoServicio>();
     public DbSet<Tarifa> Tarifas => Set<Tarifa>();
@@ -40,6 +42,33 @@ public class CatalogoDbContext(DbContextOptions<CatalogoDbContext> options) : Db
              .HasForeignKey(x => x.IdDepartamento).OnDelete(DeleteBehavior.Restrict);
         });
 
+        mb.Entity<Sucursal>(e =>
+        {
+            e.ToTable("sucursal");
+            e.HasKey(x => x.IdSucursal);
+            e.Property(x => x.IdSucursal).HasColumnName("id_sucursal");
+            e.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(80);
+            e.Property(x => x.IdCiudad).HasColumnName("id_ciudad");
+            e.Property(x => x.Direccion).HasColumnName("direccion").HasMaxLength(150);
+            e.Property(x => x.Activo).HasColumnName("activo");
+            e.HasOne(x => x.Ciudad).WithMany()
+             .HasForeignKey(x => x.IdCiudad).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        mb.Entity<RutaParada>(e =>
+        {
+            e.ToTable("ruta_parada");
+            e.HasKey(x => x.IdRutaParada);
+            e.Property(x => x.IdRutaParada).HasColumnName("id_ruta_parada");
+            e.Property(x => x.IdRuta).HasColumnName("id_ruta");
+            e.Property(x => x.Orden).HasColumnName("orden");
+            e.Property(x => x.Nombre).HasColumnName("nombre").HasMaxLength(80);
+            e.Property(x => x.MinutosDesdeOrigen).HasColumnName("minutos_desde_origen");
+            // Declarados para que EF borre las paradas viejas antes de insertar las nuevas al reordenarlas.
+            e.HasIndex(x => new { x.IdRuta, x.Orden }).IsUnique();
+            e.HasIndex(x => new { x.IdRuta, x.Nombre }).IsUnique();
+        });
+
         mb.Entity<Ruta>(e =>
         {
             e.ToTable("ruta");
@@ -54,6 +83,8 @@ public class CatalogoDbContext(DbContextOptions<CatalogoDbContext> options) : Db
              .HasForeignKey(x => x.IdCiudadOrigen).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.CiudadDestino).WithMany()
              .HasForeignKey(x => x.IdCiudadDestino).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Paradas).WithOne()
+             .HasForeignKey(p => p.IdRuta).OnDelete(DeleteBehavior.Cascade);
         });
 
         mb.Entity<Horario>(e =>

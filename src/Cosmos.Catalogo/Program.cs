@@ -23,6 +23,7 @@ builder.Services.AddDbContext<CatalogoDbContext>(opt => opt.UseMySql(connStr, se
 // ---------- Capas ----------
 builder.Services.AddScoped<IDepartamentoRepository, DepartamentoRepository>();
 builder.Services.AddScoped<ICiudadRepository, CiudadRepository>();
+builder.Services.AddScoped<ISucursalRepository, SucursalRepository>();
 builder.Services.AddScoped<IRutaRepository, RutaRepository>();
 builder.Services.AddScoped<IHorarioRepository, HorarioRepository>();
 builder.Services.AddScoped<ITipoServicioRepository, TipoServicioRepository>();
@@ -31,6 +32,7 @@ builder.Services.AddScoped<IBusRepository, BusRepository>();
 
 builder.Services.AddScoped<IDepartamentoService, DepartamentoService>();
 builder.Services.AddScoped<ICiudadService, CiudadService>();
+builder.Services.AddScoped<ISucursalService, SucursalService>();
 builder.Services.AddScoped<IRutaService, RutaService>();
 builder.Services.AddScoped<IHorarioService, HorarioService>();
 builder.Services.AddScoped<ITipoServicioService, TipoServicioService>();

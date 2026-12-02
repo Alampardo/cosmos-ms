@@ -13,6 +13,18 @@ public class Ruta
     public Ciudad CiudadDestino { get; set; } = null!;
     public ICollection<Horario> Horarios { get; set; } = new List<Horario>();
     public ICollection<Tarifa> Tarifas { get; set; } = new List<Tarifa>();
+    /// <summary>Paradas de paso, informativas: no se vende hasta ellas.</summary>
+    public List<RutaParada> Paradas { get; set; } = new();
+}
+
+public class RutaParada
+{
+    public int IdRutaParada { get; set; }
+    public int IdRuta { get; set; }
+    /// <summary>1, 2, 3… según minutos_desde_origen.</summary>
+    public byte Orden { get; set; }
+    public string Nombre { get; set; } = null!;
+    public int MinutosDesdeOrigen { get; set; }
 }
 
 public class Horario
