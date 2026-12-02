@@ -1,0 +1,17 @@
+; Zona inversa de 172.31.53.0/24 (red "correo"): dirección -> nombre (registros PTR).
+$TTL 3600
+@       IN  SOA   ns1.correotecnoweb.com. admin.correotecnoweb.com. (
+                  2026120201 ; serie (AAAAMMDDnn)
+                  3600       ; refresh
+                  900        ; retry
+                  604800     ; expire
+                  300 )      ; TTL negativo
+
+        IN  NS    ns1.correotecnoweb.com.
+
+10      IN  PTR   ns1.correotecnoweb.com.
+20      IN  PTR   mail.correotecnoweb.com.
+30      IN  PTR   webmail.correotecnoweb.com.
+40      IN  PTR   notificaciones.correotecnoweb.com.
+50      IN  PTR   gateway.correotecnoweb.com.
+60      IN  PTR   frontend.correotecnoweb.com.

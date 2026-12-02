@@ -41,6 +41,11 @@ public static class Colas
     /// (perfil opcional): los eventos esperan en ella y, al activarlo, reconstruye su historia completa.
     /// </summary>
     public const string Reportes = "reportes.eventos";
+    /// <summary>
+    /// Cola de Cosmos.Notificaciones (correos al comprador). Perfil opcional "correo": igual que la de
+    /// Reportes, se declara siempre y los eventos esperan en ella hasta que el servicio arranque.
+    /// </summary>
+    public const string Notificaciones = "notificaciones.eventos";
 
     /// <summary>Cola -> claves de enrutamiento enlazadas. Todos los servicios declaran la topología completa,
     /// así ningún evento se pierde por publicarse antes de que el servicio que lo consume haya arrancado.</summary>
@@ -48,7 +53,8 @@ public static class Colas
     {
         [Ventas] = [Eventos.PagoConfirmado, Eventos.PagoRechazado],
         [Pagos] = [Eventos.VentaFallida, Eventos.BoletosAnulados],
-        [Reportes] = [Eventos.ViajeProgramado, Eventos.BoletosEmitidos, Eventos.BoletosAnulados, Eventos.PagoConfirmado]
+        [Reportes] = [Eventos.ViajeProgramado, Eventos.BoletosEmitidos, Eventos.BoletosAnulados, Eventos.PagoConfirmado],
+        [Notificaciones] = [Eventos.BoletosEmitidos, Eventos.BoletosAnulados, Eventos.PagoConfirmado]
     };
 
     public static string Muertos(string cola) => cola + ".dlq";
@@ -56,8 +62,10 @@ public static class Colas
 
 // ---------------------------------------------------------------- contratos (datos de cada evento)
 
+/// <param name="ClienteEmail">Correo del comprador (lo usa Notificaciones); null si no lo dio.</param>
 public record PagoConfirmadoEvento(
-    int IdReserva, int IdPago, decimal Monto, string Moneda, DateTime FechaPago, string Pasarela, string? IdTransaccion);
+    int IdReserva, int IdPago, decimal Monto, string Moneda, DateTime FechaPago, string Pasarela, string? IdTransaccion,
+    string? ClienteEmail = null, string? ClienteNombre = null);
 
 public record PagoRechazadoEvento(int IdReserva, int IdPago, string Motivo);
 
@@ -68,7 +76,8 @@ public record BoletoAnuladoInfo(int IdBoleto, string Codigo, short NumeroAsiento
 /// <param name="IdPago">Pago de Cosmos.Pagos que cobró la venta; null si se cobró en efectivo (ventanilla).</param>
 public record BoletosAnuladosEvento(
     int IdVenta, int IdReserva, int? IdPago, IReadOnlyList<BoletoAnuladoInfo> Boletos, decimal MontoDevolver, string AnuladoPor,
-    string? Motivo = null, DateTime? FechaAnulacion = null);
+    string? Motivo = null, DateTime? FechaAnulacion = null,
+    string? ClienteEmail = null, string? ClienteNombre = null, ViajeInfo? Viaje = null);
 
 /// <summary>Datos del viaje, copiados en los eventos de venta para que el lector no tenga que consultarlos.</summary>
 public record ViajeInfo(int IdViaje, int IdRuta, string Origen, string Destino, DateTime FechaHoraSalida, string TipoServicio, string BusNumeroInterno);
@@ -83,7 +92,8 @@ public record BoletosEmitidosEvento(
     int IdVenta, int IdReserva, DateTime FechaVenta, string Canal, int? IdPago,
     int IdUsuarioVendedor, string UsernameVendedor, string? Sucursal,
     string ClienteDocumento, string ClienteNombre,
-    ViajeInfo Viaje, IReadOnlyList<BoletoEmitidoInfo> Boletos, decimal Total);
+    ViajeInfo Viaje, IReadOnlyList<BoletoEmitidoInfo> Boletos, decimal Total,
+    string? ClienteEmail = null);
 
 public static class Canales
 {

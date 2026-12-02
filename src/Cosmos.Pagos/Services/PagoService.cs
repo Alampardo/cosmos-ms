@@ -59,7 +59,9 @@ public class PagoService(
             Identificador = "CSM-PAG-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5)),
             Estado = EstadoPago.PENDIENTE,
             FechaCreacion = ahora,
-            FechaExpiracion = reserva.ExpiraEn
+            FechaExpiracion = reserva.ExpiraEn,
+            EmailCliente = reserva.Cliente.Email ?? usuario.Email,
+            NombreCliente = $"{reserva.Cliente.Nombres} {reserva.Cliente.Apellidos}"
         };
         await pagos.AgregarAsync(pago);
         try

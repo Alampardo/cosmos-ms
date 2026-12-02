@@ -1,0 +1,4 @@
+# Ajustes de Dovecot (IMAP) que docker-mailserver agrega a su configuración.
+# Red interna de Docker y sin certificados (SSL_TYPE vacío): el webmail se autentica en texto plano
+# por el puerto 143. NO usar así fuera de un entorno de prueba.
+disable_plaintext_auth = no

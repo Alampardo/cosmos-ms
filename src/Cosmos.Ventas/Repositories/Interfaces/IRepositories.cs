@@ -65,6 +65,7 @@ public interface IPersonaRepository
 public interface IVentaRepository
 {
     Task AgregarAsync(Venta venta);
+    Task<Cliente?> ObtenerClienteAsync(int idCliente);
     Task<Venta?> ObtenerCompletaAsync(int id);
     Task<int?> ObtenerIdPorReservaAsync(int idReserva);
     /// <summary>Cabecera de la venta de la reserva (sin boletos), o null.</summary>

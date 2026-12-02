@@ -271,6 +271,7 @@
       "DownstreamPathTemplate": "/pasarela-simulada/{id}", "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "pagos", "Port": 0 } ]
     },
+    // ==================== Cosmos.Reportes (servicio "reportes", perfil opcional en Docker) ====================
     {
       "UpstreamPathTemplate": "/api/reportes",
       "DownstreamPathTemplate": "/api/reportes", "DownstreamScheme": "http",
@@ -282,9 +283,22 @@
       "DownstreamPathTemplate": "/api/reportes/{id}", "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [ { "Host": "reportes", "Port": 0 } ],
       "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    // ==================== Cosmos.Notificaciones (servicio "notificaciones", perfil "correo" en Docker) ====================
+    // Historial de correos. El permiso NOTIFICACIONES_VER lo verifica el servicio. Sin el perfil: 502.
+    {
+      "UpstreamPathTemplate": "/api/notificaciones",
+      "DownstreamPathTemplate": "/api/notificaciones", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "notificaciones", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
+    },
+    {
+      "UpstreamPathTemplate": "/api/notificaciones/{id}",
+      "DownstreamPathTemplate": "/api/notificaciones/{id}", "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [ { "Host": "notificaciones", "Port": 0 } ],
+      "AuthenticationOptions": { "AuthenticationProviderKeys": [ "Bearer" ] }
     }
 
-    // ==================== Cosmos.Reportes (servicio "reportes", perfil opcional en Docker) ====================
     // Para un servicio nuevo: copiar el par colección / {id} de cualquier recurso, cambiando la ruta y el
     // servicio, y agregar su dirección en Servicios:<servicio>.
   ],

@@ -170,7 +170,7 @@ public class ConfirmacionVentaService(
         v.Cliente.Documento, $"{v.Cliente.Nombres} {v.Cliente.Apellidos}",
         v.Viaje.Info(),
         v.Boletos.OrderBy(b => b.NumeroAsiento).Select(b => new BoletoEmitidoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
-        v.Total);
+        v.Total, v.Cliente.Email);
 
     private async Task<VentaDto> Obtener(int idVenta) =>
         (await ventas.ObtenerCompletaAsync(idVenta))!.ToDto();
@@ -254,10 +254,12 @@ public class VentaService(
 
             // En la misma transacción que la anulación. Pagos devuelve el importe si la venta se cobró con QR
             // (IdPago); la de ventanilla (efectivo, IdPago null) se devuelve en caja. Reportes la descuenta.
+            var cliente = await ventas.ObtenerClienteAsync(venta.IdCliente);
             outbox.Agregar(Eventos.BoletosAnulados, new BoletosAnuladosEvento(
                 venta.IdVenta, venta.IdReserva, venta.IdPago,
                 aAnular.Select(b => new BoletoAnuladoInfo(b.IdBoleto, b.Codigo, b.NumeroAsiento, b.Precio)).ToList(),
-                aAnular.Sum(b => b.Precio), usuario.Username, dto.Motivo.Trim(), ahora));
+                aAnular.Sum(b => b.Precio), usuario.Username, dto.Motivo.Trim(), ahora,
+                cliente?.Email, cliente is null ? null : $"{cliente.Nombres} {cliente.Apellidos}", viaje.Info()));
             avisar = true;
 
             await uow.GuardarCambiosAsync();

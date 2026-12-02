@@ -4,3 +4,7 @@
 *.conf     text eol=lf
 Dockerfile text eol=lf
 *.yml      text eol=lf
+
+# Configuración de los contenedores del perfil "correo" (zonas DNS, cuentas de correo, PHP): Bind9 y
+# Postfix no toleran CRLF.
+docker/correo/** text eol=lf
